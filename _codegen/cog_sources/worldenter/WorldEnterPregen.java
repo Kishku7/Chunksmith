@@ -110,6 +110,8 @@ public final class WorldEnterPregen {
      * written back about once a second while frozen, so a quit mid-freeze saves the held value, not the drifted one.
      */
     private static final Map<UUID, Integer> restHeld = new ConcurrentHashMap<>();
+    /** The most ticks of drift undone for any one player this run; reported once at release. */
+    private static volatile int restDrift;
     private static final PregenEta ETA = new PregenEta();
 
     private static volatile MinecraftServer server;
@@ -314,7 +316,10 @@ public final class WorldEnterPregen {
         final MinecraftServer releasing = mcServer;
         releasing.execute(() -> {
             holdRest(releasing);
+            LOGGER.info("Chunksmith: held the insomnia counter for {} player(s) while the world was frozen;"
+                    + " up to {} ticks of drift were undone.", restHeld.size(), restDrift);
             restHeld.clear();
+            restDrift = 0;
         });
         restoreFrom(mcServer, WorldEnterState.read(worldDir(mcServer)).orElse(null));
         WorldEnterState.clear(worldDir(mcServer));
@@ -491,6 +496,7 @@ public final class WorldEnterPregen {
                 Integer held = restHeld.putIfAbsent(player.getUUID(), now);
                 if (held != null && held < now) {
                     player.getStats().setValue(player, stat, held);
+                    restDrift = Math.max(restDrift, now - held);
                 }
             }
         } catch (RuntimeException e) {
