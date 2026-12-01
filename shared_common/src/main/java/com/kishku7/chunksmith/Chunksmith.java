@@ -37,6 +37,7 @@ import com.kishku7.chunksmith.command.PauseCommand;
 import com.kishku7.chunksmith.command.ProgressCommand;
 import com.kishku7.chunksmith.command.QuietCommand;
 import com.kishku7.chunksmith.command.HorizonCommand;
+import com.kishku7.chunksmith.command.InhabitedCommand;
 import com.kishku7.chunksmith.command.RadiusCommand;
 import com.kishku7.chunksmith.command.ReloadCommand;
 import com.kishku7.chunksmith.command.SelectionCommand;
@@ -80,6 +81,7 @@ public final class Chunksmith {
     private final TaskLoader taskLoader;
     private final EventBus eventBus;
     private final Selection.Builder selection;
+    private volatile Integer inhabitedFilter;
     private final TaskScheduler scheduler = new TaskScheduler();
     private final Map<String, GenerationTask> generationTasks = new ConcurrentHashMap<>();
     private final Map<String, TrimCommand.Task> trimTasks = new ConcurrentHashMap<>();
@@ -149,6 +151,7 @@ public final class Chunksmith {
         commandMap.put(CommandLiteral.DIAG, debugCommand);
         commandMap.put(CommandLiteral.HELP, new HelpCommand(this));
         commandMap.put(CommandLiteral.HORIZON, new HorizonCommand(this));
+        commandMap.put(CommandLiteral.INHABITED, new InhabitedCommand(this));
         commandMap.put(CommandLiteral.PATTERN, new PatternCommand(this));
         commandMap.put(CommandLiteral.PAUSE, new PauseCommand(this));
         commandMap.put(CommandLiteral.PROGRESS, new ProgressCommand(this));
@@ -202,6 +205,15 @@ public final class Chunksmith {
 
     public Selection.Builder getSelection() {
         return selection;
+    }
+
+    /** Trim filter set by {@code /cs inhabited}: only chunks inhabited at most this many ticks are trimmed. Null = no filter. */
+    public Integer getInhabitedFilter() {
+        return inhabitedFilter;
+    }
+
+    public void setInhabitedFilter(Integer ticks) {
+        this.inhabitedFilter = ticks;
     }
 
     public Optional<Runnable> getPendingAction(Sender sender) {

@@ -61,6 +61,8 @@ public final class TranslationKey {
     public static final String FORMAT_RADII = "format_radii";
     public static final String FORMAT_HORIZON = "format_horizon";
     public static final String FORMAT_HORIZON_OFF = "format_horizon_off";
+    public static final String FORMAT_INHABITED = "format_inhabited";
+    public static final String FORMAT_INHABITED_OFF = "format_inhabited_off";
     public static final String FORMAT_RADIUS = "format_radius";
     public static final String FORMAT_RELOAD = "format_reload";
     public static final String FORMAT_RELOAD_TASKS_RUNNING = "format_reload_tasks_running";
@@ -100,6 +102,7 @@ public final class TranslationKey {
     public static final String HELP_PROGRESS = "help_progress";
     public static final String HELP_QUIET = "help_quiet";
     public static final String HELP_HORIZON = "help_horizon";
+    public static final String HELP_INHABITED = "help_inhabited";
     public static final String HELP_RADIUS = "help_radius";
     public static final String HELP_RELOAD = "help_reload";
     public static final String HELP_SELECTION = "help_selection";

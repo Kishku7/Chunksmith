@@ -216,8 +216,16 @@ public final class XaeroTarget {
      * top-down scan would map the ceiling, and World Map shows the Nether through its cave layers (chosen by the
      * player's height), which this does not write yet. Feeding the wrong picture is worse than none.
      */
-    static boolean supportsDimension(final String csDimension) {
+    public static boolean supportsDimension(final String csDimension) {
         return !"minecraft_the_nether".equals(csDimension);
+    }
+
+    /** The dimension the last pass left out of the map because it is not supported yet, or null. */
+    private static volatile String skippedDimension;
+
+    /** Records (or, with null, clears) that a dimension was left out of the map, so status can say why it shows zeros. */
+    public static void noteSkipped(final String csDimension) {
+        skippedDimension = csDimension;
     }
 
     /**
@@ -332,7 +340,8 @@ public final class XaeroTarget {
     public static String describe() {
         return "xaero: " + (available() ? "ready" : "not ready") + ", " + regionsWritten.get() + " region file(s) written, "
                 + tilesAdded.get() + " tile(s) added, " + tilesKept.get() + " kept from World Map"
-                + (failures.get() > 0 ? ", " + failures.get() + " failure(s), last: " + lastFailure : "");
+                + (failures.get() > 0 ? ", " + failures.get() + " failure(s), last: " + lastFailure : "")
+                + (skippedDimension != null ? "; NOT written for " + skippedDimension + ": World Map is not fed from that dimension yet (the Nether needs its cave layers)" : "");
     }
 
     // ---- reflection plumbing ----------------------------------------------------------------------------

@@ -50,6 +50,7 @@ public class HelpCommand implements ChunksmithCommand {
             CommandLiteral.SILENT,
             CommandLiteral.QUIET,
             CommandLiteral.SET,
+            CommandLiteral.INHABITED,
             CommandLiteral.TRIM,
             CommandLiteral.SELECTION,
             CommandLiteral.PROGRESS,

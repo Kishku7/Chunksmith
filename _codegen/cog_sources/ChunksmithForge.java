@@ -291,6 +291,8 @@ public final class ChunksmithForge {
         registerArguments(command, literal(CommandLiteral.PROGRESS));
         registerArguments(command, literal(CommandLiteral.QUIET),
                 argument(CommandLiteral.INTERVAL, integer()));
+        registerArguments(command, literal(CommandLiteral.INHABITED),
+                argument(CommandLiteral.INHABITED, word()));
         registerArguments(command, literal(CommandLiteral.RADIUS),
                 argument(CommandLiteral.RADIUS, word()),
                 argument(CommandLiteral.RADIUS, word()));

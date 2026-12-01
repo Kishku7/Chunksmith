@@ -48,7 +48,7 @@ public final class CsLodMessages {
 
     // client hello
 
-    /** What the client tells us on join: its protocol version, and which renderers it actually has. */
+    // What the client tells us on join: its protocol version, and which renderers it actually has.
     /**
      * @param hasMap true when the client has a map mod (Xaero's World Map) that wants the same LOD data to
      *               draw the far map from. Added in 5.0 as one trailing byte so the frame stays readable by a

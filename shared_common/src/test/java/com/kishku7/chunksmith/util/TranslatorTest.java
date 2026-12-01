@@ -97,6 +97,8 @@ public class TranslatorTest {
         translate(TranslationKey.FORMAT_PAUSE, "world");
         translate(TranslationKey.FORMAT_PAUSE_NO_TASKS);
         translate(TranslationKey.FORMAT_QUIET, 1);
+        translate(TranslationKey.FORMAT_INHABITED, Formatting.number(0));
+        translate(TranslationKey.FORMAT_INHABITED_OFF);
         translate(TranslationKey.FORMAT_RADII, Formatting.number(500), Formatting.number(1000));
         translate(TranslationKey.FORMAT_RADIUS, Formatting.number(500));
         translate(TranslationKey.FORMAT_RELOAD);
@@ -133,6 +135,7 @@ public class TranslatorTest {
         translate(TranslationKey.HELP_SHAPE);
         translate(TranslationKey.HELP_SILENT);
         translate(TranslationKey.HELP_SPAWN);
+        translate(TranslationKey.HELP_INHABITED);
         translate(TranslationKey.HELP_START);
         translate(TranslationKey.HELP_WORLD);
         translate(TranslationKey.HELP_WORLDBORDER);

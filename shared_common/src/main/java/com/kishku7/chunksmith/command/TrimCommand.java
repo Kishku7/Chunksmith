@@ -117,7 +117,9 @@ public class TrimCommand implements ChunksmithCommand {
         } else {
             inside = false;
         }
-        int inhabitedTime = arguments.next().flatMap(Input::tryIntegerSuffixed).orElse(Integer.MAX_VALUE);
+        // An explicit trailing argument wins; otherwise use the filter set with /cs inhabited (none = no filter).
+        int inhabitedTime = arguments.next().flatMap(Input::tryIntegerSuffixed)
+                .orElse(chunky.getInhabitedFilter() != null ? chunky.getInhabitedFilter() : Integer.MAX_VALUE);
         boolean inhabitedTimeCheck = inhabitedTime < Integer.MAX_VALUE;
         Selection selection = chunky.getSelection().build();
         Shape shape = ShapeFactory.getShape(selection);

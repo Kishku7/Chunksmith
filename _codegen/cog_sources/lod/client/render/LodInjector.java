@@ -156,6 +156,8 @@ public final class LodInjector {
         // Xaero's World Map reads these regions as map files, but only on a server: in singleplayer it builds
         // its map from the world's own chunk storage (see CsLodClientNet.hello).
         boolean mapInstalled = Renderers.hasMap() && client.getCurrentServer() != null;
+        // Installed is not the same as fed: the Nether is left out of the map for now (see XaeroTarget.supportsDimension).
+        boolean mapWanted = mapInstalled && XaeroTarget.supportsDimension(dimension);
         InjectedIndex index = PERSISTED.computeIfAbsent(dimension, dim -> {
             InjectedIndex opened = InjectedIndex.open(storeRoot, dim,
                     InjectedIndex.epochFor(voxyInstalled, dhInstalled, mapInstalled, CsLodCodec.VERSION),
@@ -202,18 +204,20 @@ public final class LodInjector {
 
         boolean voxy = voxyInstalled && VoxyTarget.available();
         boolean dh = dhInstalled && DhTarget.available(level);
-        boolean map = mapInstalled && XaeroTarget.available();
+        boolean map = mapWanted && XaeroTarget.available();
+        XaeroTarget.noteSkipped(mapInstalled && !mapWanted ? dimension : null);
 
         // Only write a claim down when we are injecting into every renderer the player has. If one is
         // installed but not ready, this pass feeds the other and the session-only claim still suppresses a
         // re-push during this session, but nothing goes on disk, because a persisted claim would tell
         // the next join that the renderer which never received the data already has it.
-        boolean persist = index != null && voxy == voxyInstalled && dh == dhInstalled && map == mapInstalled;
+        boolean persist = index != null && voxy == voxyInstalled && dh == dhInstalled && map == mapWanted;
 
         // Name the dimension. It is the one fact that made the difference between "it works" and "there is
         // an ocean in the Nether", and it costs nothing to print.
         progress.accept("injecting " + fresh.size() + " new region(s) of " + dimension + " into "
-                + (voxy ? "voxy " : "") + (dh ? "distant-horizons " : "") + (map ? "xaero-world-map" : ""));
+                + (voxy ? "voxy " : "") + (dh ? "distant-horizons " : "") + (map ? "xaero-world-map" : "")
+                + (mapInstalled && !mapWanted ? " (Xaero's World Map is NOT fed from " + dimension + " yet)" : ""));
 
         Path dir = CsLodStore.dimensionDir(storeRoot, dimension);
         if (dir == null) {
@@ -303,7 +307,8 @@ public final class LodInjector {
         progress.accept("done, " + chunks.get() + " chunks"
                 + (voxy ? ", " + voxySections.get() + " voxy sections" : "")
                 + (dh ? ", " + dhChunks.get() + " to distant-horizons (" + DhTarget.describe() + ")" : "")
-                + (map ? ", " + XaeroTarget.describe() : ""));
+                + (map ? ", " + XaeroTarget.describe() : "")
+                + (mapInstalled && !mapWanted ? ", xaero: skipped, " + dimension + " is not supported yet" : ""));
 
         reportDhGate(dh);
         reportInjection(voxy, dh);
