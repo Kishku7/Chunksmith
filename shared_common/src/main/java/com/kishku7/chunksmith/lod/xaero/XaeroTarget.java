@@ -122,6 +122,10 @@ public final class XaeroTarget {
         if (!supportsDimension(dimension)) {
             return Outcome.UNCHANGED;
         }
+        if ("minecraft_the_nether".equals(dimension) && XaeroTileBuilder.isRoofed(chunks)) {
+            noteSkipped(dimension, "a bedrock-roofed Nether is shown by World Map through cave layers, which are not written yet");
+            return Outcome.UNCHANGED;
+        }
         try {
             Object processor = processor();
             if (!ready(processor)) {
@@ -217,15 +221,24 @@ public final class XaeroTarget {
      * player's height), which this does not write yet. Feeding the wrong picture is worse than none.
      */
     public static boolean supportsDimension(final String csDimension) {
-        return !"minecraft_the_nether".equals(csDimension);
+        // Every dimension is tried. The Nether is decided region by region in inject(): a roofless one maps like any
+        // surface, a roofed one is left to cave layers.
+        return true;
     }
 
     /** The dimension the last pass left out of the map because it is not supported yet, or null. */
     private static volatile String skippedDimension;
+    private static volatile String skippedReason = "";
 
     /** Records (or, with null, clears) that a dimension was left out of the map, so status can say why it shows zeros. */
     public static void noteSkipped(final String csDimension) {
+        noteSkipped(csDimension, "World Map is not fed from that dimension yet");
+    }
+
+    /** As above, with the reason shown to the player. */
+    public static void noteSkipped(final String csDimension, final String reason) {
         skippedDimension = csDimension;
+        skippedReason = reason;
     }
 
     /**
@@ -341,7 +354,7 @@ public final class XaeroTarget {
         return "xaero: " + (available() ? "ready" : "not ready") + ", " + regionsWritten.get() + " region file(s) written, "
                 + tilesAdded.get() + " tile(s) added, " + tilesKept.get() + " kept from World Map"
                 + (failures.get() > 0 ? ", " + failures.get() + " failure(s), last: " + lastFailure : "")
-                + (skippedDimension != null ? "; NOT written for " + skippedDimension + ": World Map is not fed from that dimension yet (the Nether needs its cave layers)" : "");
+                + (skippedDimension != null ? "; NOT written for " + skippedDimension + ": " + skippedReason : "");
     }
 
     // ---- reflection plumbing ----------------------------------------------------------------------------

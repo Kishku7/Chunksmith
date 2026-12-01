@@ -107,4 +107,37 @@ public class XaeroTileBuilderTest {
         assertEquals("minecraft:stone", p.state);
         assertEquals(-1, p.height);
     }
+
+    /** A chunk whose every column is netherrack up to y=top, with bedrock on y=roofY when roofY >= 0. */
+    private static CsLodChunk nether(final int top, final int roofY) {
+        List<String> palette = List.of("minecraft:air", "minecraft:netherrack", "minecraft:bedrock");
+        List<CsLodChunk.Section> sections = new ArrayList<>();
+        for (int s = 0; s < 16; s++) {
+            int[] voxels = new int[CsLodChunk.BLOCKS_PER_SECTION];
+            for (int y = 0; y < 16; y++) {
+                int wy = s * 16 + y;
+                int block = wy == roofY ? 2 : (wy <= top ? 1 : 0);
+                for (int i = 0; i < 256; i++) {
+                    voxels[y * 256 + i] = block;
+                }
+            }
+            sections.add(new CsLodChunk.Section(voxels, -1, null, 0, null, 15, null, 0));
+        }
+        return new CsLodChunk("minecraft:the_nether", 0, 0, 0, palette, List.of("minecraft:nether_wastes"), sections);
+    }
+
+    @Test
+    public void aBedrockRoofIsDetected() {
+        assertTrue(XaeroTileBuilder.isRoofed(List.of(nether(100, 127))));
+    }
+
+    @Test
+    public void aNetherWithNoRoofIsNotRoofed() {
+        assertEquals(false, XaeroTileBuilder.isRoofed(List.of(nether(60, -1))));
+    }
+
+    @Test
+    public void bedrockLowInTheWorldIsNotARoof() {
+        assertEquals("a bedrock floor at y=2 is not a ceiling", false, XaeroTileBuilder.isRoofed(List.of(nether(60, 2))));
+    }
 }

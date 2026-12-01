@@ -44,6 +44,36 @@ public final class XaeroTileBuilder {
     private XaeroTileBuilder() {
     }
 
+    /**
+     * Whether these chunks sit under a bedrock roof, the way the vanilla Nether does: more than half of the sampled
+     * columns have bedrock as their topmost block, at y 100 or higher. A top-down scan of such a column maps the
+     * ceiling, and World Map shows a roofed Nether through cave layers instead, so the surface layer is no use there.
+     * A roofless Nether (a data pack that removes the roof) fails the test and is mapped like any other surface.
+     */
+    public static boolean isRoofed(final Iterable<CsLodChunk> chunks) {
+        int columns = 0;
+        int roofed = 0;
+        for (CsLodChunk chunk : chunks) {
+            Column column = new Column(chunk);
+            for (int x = 0; x < XaeroTile.SIZE; x += 4) {
+                for (int z = 0; z < XaeroTile.SIZE; z += 4) {
+                    columns++;
+                    for (int y = column.maxY; y >= column.minY; y--) {
+                        Block block = column.block(x, y, z);
+                        if (block.air) {
+                            continue;
+                        }
+                        if (y >= 100 && block.id.equals("minecraft:bedrock")) {
+                            roofed++;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        return columns > 0 && roofed * 2 > columns;
+    }
+
     /** Builds the tile for one chunk record. */
     public static XaeroTile build(final CsLodChunk chunk) {
         Column column = new Column(chunk);

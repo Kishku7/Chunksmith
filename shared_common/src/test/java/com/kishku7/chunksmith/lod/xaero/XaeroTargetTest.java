@@ -38,8 +38,8 @@ public class XaeroTargetTest {
     }
 
     @Test
-    public void theNetherIsLeftAloneUntilCaveLayersAreWritten() {
-        assertFalse(XaeroTarget.supportsDimension("minecraft_the_nether"));
+    public void everyDimensionIsTriedAndARoofedNetherIsDecidedFromItsChunks() {
+        assertTrue(XaeroTarget.supportsDimension("minecraft_the_nether"));
         assertTrue(XaeroTarget.supportsDimension("minecraft_overworld"));
         assertTrue(XaeroTarget.supportsDimension("minecraft_the_end"));
     }

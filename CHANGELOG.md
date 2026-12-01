@@ -5,8 +5,10 @@
 - New: `/cs inhabited <ticks|off>` sets how long chunks must have been inhabited to survive a `/cs trim` (only chunks inhabited at most that many ticks
   are deleted). The wiki already described this command; it did not exist, `inhabited` was only a trailing argument of `/cs trim`
   (mod_support #55). `/cs trim ... <inside|outside> <ticks>` still works and wins over the setting. The setting lasts until `off` or a restart.
-- Fixed: the Xaero World Map import said "injecting ... into xaero-world-map" for the Nether, where it is deliberately skipped, so a finished sync
-  read as "0 region files written" with no explanation. The log, the done line and `/csclient xaero status` now say the Nether is not fed to World Map yet.
+- New: a Nether without a bedrock roof (a data pack that removes it) is now fed to Xaero's World Map like any other surface. A vanilla Nether, whose roof
+  World Map handles through cave layers (not written yet), is still skipped.
+- Fixed: the Xaero World Map import said "injecting ... into xaero-world-map" for the Nether, where it was skipped, so a finished sync
+  read as "0 region files written" with no explanation. The done line and `/csclient xaero status` now say why a region was left out.
 - Fixed: a javac `dangling-doc-comments` warning in `CsLodMessages`.
 
 ## [5.0.0-alpha.1] - 2026-11-17
