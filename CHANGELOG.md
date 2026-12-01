@@ -9,6 +9,9 @@
   World Map handles through cave layers (not written yet), is still skipped.
 - Fixed: the Xaero World Map import said "injecting ... into xaero-world-map" for the Nether, where it was skipped, so a finished sync
   read as "0 region files written" with no explanation. The done line and `/csclient xaero status` now say why a region was left out.
+- Fixed: the world-enter pregen no longer lets the insomnia counter run while the world is frozen. A frozen world still ticks its players, so a long pregen
+  counted as days awake and phantoms spawned at once on entry. The counter ("time since rest") is held at its value from the start of the freeze
+  (mod_support #54).
 - Fixed: a javac `dangling-doc-comments` warning in `CsLodMessages`.
 
 ## [5.0.0-alpha.1] - 2026-11-17

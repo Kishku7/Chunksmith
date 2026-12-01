@@ -37,6 +37,8 @@ import net.minecraft.core.Holder;
 //[[[end]]]
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
 //[[[cog
 // import cog, compat
 // if compat.has_world_clock(mcver):
@@ -55,7 +57,10 @@ import net.minecraft.world.level.storage.LevelResource;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.slf4j.Logger;
@@ -97,6 +102,14 @@ public final class WorldEnterPregen {
     private static final String PATTERN = "concentric";
 
     private static final AtomicBoolean ACTIVE = new AtomicBoolean(false);
+
+    /**
+     * Each player's "time since last rest" (the insomnia counter) as it was when the freeze began, by player.
+     * A frozen world still ticks its players, so without this the counter runs for the whole pregen, which can be
+     * an hour, and the player spawns into phantoms that never had the time to appear (mod_support #54). The value is
+     * written back about once a second while frozen, so a quit mid-freeze saves the held value, not the drifted one.
+     */
+    private static final Map<UUID, Integer> restHeld = new ConcurrentHashMap<>();
     private static final PregenEta ETA = new PregenEta();
 
     private static volatile MinecraftServer server;
@@ -298,6 +311,11 @@ public final class WorldEnterPregen {
         if (mcServer == null || !ACTIVE.get()) {
             return;
         }
+        final MinecraftServer releasing = mcServer;
+        releasing.execute(() -> {
+            holdRest(releasing);
+            restHeld.clear();
+        });
         restoreFrom(mcServer, WorldEnterState.read(worldDir(mcServer)).orElse(null));
         WorldEnterState.clear(worldDir(mcServer));
         ACTIVE.set(false);
@@ -321,6 +339,10 @@ public final class WorldEnterPregen {
             }
             chunksDone = event.chunks();
             percentComplete = event.progress();
+            MinecraftServer held = server;
+            if (held != null && frozenByUs) {
+                held.execute(() -> holdRest(held));
+            }
             // The task's own verdict on whether the selection is covered. Latched here because the
             // complete event that follows carries no such flag -- it only says the task stopped.
             selectionCovered = event.complete();
@@ -456,6 +478,25 @@ public final class WorldEnterPregen {
     }
 
     // ---------------------------------------------------------------- the world
+
+    /**
+     * Puts every player's time-since-rest back to what it was when we first saw them frozen (see {@link #restHeld}).
+     * Server thread only. A player seen for the first time is recorded, not rewritten.
+     */
+    private static void holdRest(MinecraftServer mcServer) {
+        try {
+            var stat = Stats.CUSTOM.get(Stats.TIME_SINCE_REST);
+            for (ServerPlayer player : mcServer.getPlayerList().getPlayers()) {
+                int now = player.getStats().getValue(stat);
+                Integer held = restHeld.putIfAbsent(player.getUUID(), now);
+                if (held != null && held < now) {
+                    player.getStats().setValue(player, stat, held);
+                }
+            }
+        } catch (RuntimeException e) {
+            LOGGER.debug("Chunksmith: could not hold the insomnia counter: {}", e.toString());
+        }
+    }
 
     private static void freeze(MinecraftServer mcServer, boolean frozen) {
         try {
