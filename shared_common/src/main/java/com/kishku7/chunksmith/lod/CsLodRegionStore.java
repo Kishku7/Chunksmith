@@ -85,6 +85,23 @@ public final class CsLodRegionStore {
         RandomAccessFile file = region(rx, rz);
 
         int slot = slotIndex(chunk.getChunkX(), chunk.getChunkZ());
+
+        // An identical record is not a change. Re-extracting a chunk that has not moved (a second pregen
+        // pass, a chunk reloaded after unload) used to append the same bytes and re-point the slot, which
+        // moved the file's mtime and therefore its freshness token, so every client re-downloaded and
+        // re-injected a region whose content had not changed. Skipping it leaves the file untouched.
+        file.seek((long) slot * SLOT_BYTES);
+        int oldOffset = file.readInt();
+        int oldLength = file.readInt();
+        if (oldOffset > 0 && oldLength == payload.length && (long) oldOffset + oldLength <= file.length()) {
+            byte[] existing = new byte[oldLength];
+            file.seek(oldOffset);
+            file.readFully(existing);
+            if (java.util.Arrays.equals(existing, payload)) {
+                return payload.length;
+            }
+        }
+
         long offset = file.length();
 
         // Append the payload FIRST, then point the header slot at it. A crash between the two leaves

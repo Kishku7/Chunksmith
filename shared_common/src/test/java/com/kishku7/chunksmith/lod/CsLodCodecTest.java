@@ -97,6 +97,28 @@ public class CsLodCodecTest {
         }
     }
 
+    @Test
+    public void rewritingAnIdenticalRecordDoesNotTouchTheFile() throws Exception {
+        Path root = Files.createTempDirectory("cslod-dedupe");
+        try {
+            CsLodChunk chunk = sample("minecraft:overworld", 3, 4);
+            CsLodRegionStore store = new CsLodRegionStore(root);
+            try {
+                store.write(chunk);
+                Path file = root.resolve("r.0.0.cslod");
+                long size = Files.size(file);
+                store.write(chunk);
+                store.write(chunk);
+                assertEquals("an identical record must not append", size, Files.size(file));
+                assertChunkEquals(chunk, store.read(3, 4));
+            } finally {
+                store.close();
+            }
+        } finally {
+            delete(root);
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /** Returns a chunk with one dense section and one uniform section. */

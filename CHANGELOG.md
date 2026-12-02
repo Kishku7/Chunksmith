@@ -13,6 +13,8 @@
   counted as days awake and phantoms spawned at once on entry. The counter ("time since rest") is held at its value from the start of the freeze
   (mod_support #54).
 - Fixed: a javac `dangling-doc-comments` warning in `CsLodMessages`.
+- Fixed: the server no longer rewrites an LOD record whose bytes have not changed. A second pregen pass or a reloaded chunk used to append the same data and move the
+  region file's timestamp, which is what clients compare, so every client re-downloaded and re-injected regions that had not changed.
 
 ## [5.0.0-alpha.1] - 2026-11-17
 
