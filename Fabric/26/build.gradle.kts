@@ -66,6 +66,15 @@ val packFormat = (System.getenv("PACK_FORMAT") ?: "97")
 
 sourceSets["main"].java.srcDir("gen/src/main/java")
 
+// MC 26.2 lists org.lwjgl:lwjgl-freetype:3.4.1-mojang-2.15.0.3, hosted only on libraries.minecraft.net, and
+// Loom does not add that repo for this cell. We only COMPILE against it (the game supplies it at runtime),
+// so the stock 3.4.1 from Maven Central is a faithful stand-in.
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("org.lwjgl:lwjgl-freetype:3.4.1-mojang-2.15.0.3")).using(module("org.lwjgl:lwjgl-freetype:3.4.1"))
+    }
+}
+
 repositories {
     // The Modrinth maven -- the ONLY place DH's standalone API artifact is published.
     maven("https://api.modrinth.com/maven") {
