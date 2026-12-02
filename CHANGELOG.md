@@ -5,8 +5,10 @@
 - New: `/cs inhabited <ticks|off>` sets how long chunks must have been inhabited to survive a `/cs trim` (only chunks inhabited at most that many ticks
   are deleted). The wiki already described this command; it did not exist, `inhabited` was only a trailing argument of `/cs trim`
   (mod_support #55). `/cs trim ... <inside|outside> <ticks>` still works and wins over the setting. The setting lasts until `off` or a restart.
-- New: a Nether without a bedrock roof (a data pack that removes it) is now fed to Xaero's World Map like any other surface. A vanilla Nether, whose roof
-  World Map handles through cave layers (not written yet), is still skipped.
+- New: a vanilla Nether, the one with a bedrock roof, now reaches Xaero's World Map too. World Map shows it through cave layers (one per 16 blocks of height),
+  so the Nether's far terrain is written as eight layers per region, drawn the way World Map draws a cave: the first floor below the ceiling over your head.
+  A Nether without a roof (a data pack that removes it) is still mapped as an ordinary surface. Existing Nether records are fed again once, because the
+  earlier build skipped a roofed Nether and still counted it as done.
 - Fixed: the Xaero World Map import said "injecting ... into xaero-world-map" for the Nether, where it was skipped, so a finished sync
   read as "0 region files written" with no explanation. The done line and `/csclient xaero status` now say why a region was left out.
 - Fixed: the world-enter pregen no longer lets the insomnia counter run while the world is frozen. A frozen world still ticks its players, so a long pregen

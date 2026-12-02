@@ -74,20 +74,40 @@ public final class XaeroTileBuilder {
         return columns > 0 && roofed * 2 > columns;
     }
 
-    /** Builds the tile for one chunk record. */
+    /** Builds the surface-layer tile for one chunk record. */
     public static XaeroTile build(final CsLodChunk chunk) {
+        return build(chunk, XaeroRegionCodec.SURFACE_CAVE_START);
+    }
+
+    /**
+     * Builds the tile for one chunk record at a cave layer, the way World Map draws it when the player is under a roof.
+     * {@code caveStart} is the height the scan starts from (World Map uses the first solid block above the player's
+     * head, at most three blocks up); it looks {@link XaeroRegionCodec#DEFAULT_CAVE_DEPTH} blocks down from there,
+     * skips everything until it is through the first air, and draws the first solid block below it. Pass
+     * {@link XaeroRegionCodec#SURFACE_CAVE_START} for the ordinary surface tile.
+     */
+    public static XaeroTile build(final CsLodChunk chunk, final int caveStart) {
         Column column = new Column(chunk);
         XaeroTile tile = new XaeroTile();
+        tile.caveStart = caveStart;
         for (int x = 0; x < XaeroTile.SIZE; x++) {
             for (int z = 0; z < XaeroTile.SIZE; z++) {
-                tile.pixels[x * XaeroTile.SIZE + z] = pixel(column, x, z);
+                tile.pixels[x * XaeroTile.SIZE + z] = pixel(column, x, z, caveStart);
             }
         }
         return tile;
     }
 
-    private static XaeroPixel pixel(final Column c, final int x, final int z) {
+    private static XaeroPixel pixel(final Column c, final int x, final int z, final int caveStart) {
+        boolean cave = caveStart != XaeroRegionCodec.SURFACE_CAVE_START;
+        int highY = c.maxY;
         int bottom = c.minY;
+        if (cave) {
+            highY = Math.min(caveStart, c.maxY);
+            bottom = Math.max(c.minY, caveStart + 1 - XaeroRegionCodec.DEFAULT_CAVE_DEPTH);
+        }
+        // A cave scan is "under" the ceiling until it has passed through air or a fluid.
+        boolean underair = !cave;
         List<Overlay> overlays = new ArrayList<>(2);
         String lastOverlayId = null;
         Block opaque = null;
@@ -95,10 +115,18 @@ public final class XaeroTileBuilder {
         int topH = bottom;
         int firstOverlayY = Integer.MIN_VALUE;
         int light = 0;
-        for (int y = c.maxY; y >= bottom; y--) {
+        for (int y = highY; y >= bottom; y--) {
             Block info = c.block(x, y, z);
             if (info.air) {
+                underair = true;
                 continue;
+            }
+            if (!underair) {
+                if (info.water || info.lava) {
+                    underair = true;
+                } else {
+                    continue;
+                }
             }
             // A block holding water (waterlogged, kelp, seagrass, bubble column) is water for the map, plus
             // whatever block it also is. Xaero handles the fluid first, then the block.
@@ -129,7 +157,7 @@ public final class XaeroTileBuilder {
             light = c.blockLight(x, y + 1, z);
             break;
         }
-        int height = opaque != null ? opaqueY : bottom;
+        int height = opaque != null ? opaqueY : c.minY;
         String state = opaque != null ? opaque.state : "minecraft:air";
         String biome = c.biome(x, firstOverlayY != Integer.MIN_VALUE ? firstOverlayY : topH, z);
         return new XaeroPixel(state, height, topH, opaque != null ? light : 0, biome, overlays);
@@ -159,6 +187,7 @@ public final class XaeroTileBuilder {
         final boolean air;
         final boolean water;
         final boolean waterOnly;
+        final boolean lava;
         final boolean invisible;
         final boolean translucent;
 
@@ -169,6 +198,7 @@ public final class XaeroTileBuilder {
             String path = vanilla ? id.substring(10) : id;
             this.air = vanilla && (path.equals("air") || path.equals("cave_air") || path.equals("void_air"));
             this.waterOnly = vanilla && path.equals("water");
+            this.lava = vanilla && path.equals("lava");
             this.water = waterOnly || state.contains("waterlogged=true")
                     || (vanilla && (path.equals("seagrass") || path.equals("tall_seagrass") || path.equals("kelp")
                     || path.equals("kelp_plant") || path.equals("bubble_column")));

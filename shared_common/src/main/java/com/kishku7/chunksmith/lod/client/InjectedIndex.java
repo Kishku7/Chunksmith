@@ -114,6 +114,15 @@ public final class InjectedIndex {
         return (voxy ? "voxy" : "-") + "+" + (dh ? "dh" : "-") + (map ? "+map" : "") + "|v" + storeVersion;
     }
 
+    /**
+     * The epoch for one dimension. The Nether's map record is told apart from the 5.0.0-alpha.1 one, which skipped a
+     * bedrock-roofed Nether and still recorded its regions as injected: without a new epoch they would never be fed.
+     */
+    public static String epochFor(boolean voxy, boolean dh, boolean map, String dimension, int storeVersion) {
+        String epoch = epochFor(voxy, dh, map, storeVersion);
+        return map && "minecraft_the_nether".equals(dimension) ? epoch + "|caves" : epoch;
+    }
+
     /** Records that this version of this region has been injected. Call after the region is really in. */
     public void put(int regionX, int regionZ, long token) {
         this.entries.put(key(regionX, regionZ), token);

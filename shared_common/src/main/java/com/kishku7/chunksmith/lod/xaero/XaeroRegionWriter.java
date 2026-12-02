@@ -79,6 +79,12 @@ public final class XaeroRegionWriter {
      */
     public static Region build(final int regionX, final int regionZ, final Iterable<CsLodChunk> chunks,
                                final byte[] existingRegionBytes, final int[] ownedBefore) throws IOException {
+        return build(regionX, regionZ, chunks, existingRegionBytes, ownedBefore, XaeroRegionCodec.SURFACE_CAVE_START);
+    }
+
+    /** As above for one cave layer: tiles are drawn with {@code caveStart} (see {@link XaeroTileBuilder#build(CsLodChunk, int)}). */
+    public static Region build(final int regionX, final int regionZ, final Iterable<CsLodChunk> chunks,
+                               final byte[] existingRegionBytes, final int[] ownedBefore, final int caveStart) throws IOException {
         XaeroTile[] tiles = existingRegionBytes == null
                 ? new XaeroTile[XaeroRegionCodec.TILES * XaeroRegionCodec.TILES]
                 : XaeroRegionCodec.decode(existingRegionBytes);
@@ -104,7 +110,7 @@ public final class XaeroRegionWriter {
             if (tiles[index] != null && owned[index] == 0) {
                 continue;
             }
-            XaeroTile fresh = XaeroTileBuilder.build(chunk);
+            XaeroTile fresh = XaeroTileBuilder.build(chunk, caveStart);
             int hash = fresh.contentHash();
             if (tiles[index] != null && hash == owned[index]) {
                 continue;

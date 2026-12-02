@@ -140,4 +140,51 @@ public class XaeroTileBuilderTest {
     public void bedrockLowInTheWorldIsNotARoof() {
         assertEquals("a bedrock floor at y=2 is not a ceiling", false, XaeroTileBuilder.isRoofed(List.of(nether(60, 2))));
     }
+
+    /** A cavern: netherrack up to {@code floorTop}, air, then netherrack from {@code ceilingBottom} to 126 and bedrock at 127. */
+    private static CsLodChunk cavern(final int floorTop, final int ceilingBottom) {
+        List<String> palette = List.of("minecraft:air", "minecraft:netherrack", "minecraft:bedrock", "minecraft:lava[level=0]");
+        List<CsLodChunk.Section> sections = new ArrayList<>();
+        for (int s = 0; s < 16; s++) {
+            int[] voxels = new int[CsLodChunk.BLOCKS_PER_SECTION];
+            for (int y = 0; y < 16; y++) {
+                int wy = s * 16 + y;
+                int block = wy == 127 ? 2 : (wy <= floorTop || (wy >= ceilingBottom && wy < 127) ? 1 : 0);
+                for (int i = 0; i < 256; i++) {
+                    voxels[y * 256 + i] = block;
+                }
+            }
+            sections.add(new CsLodChunk.Section(voxels, -1, null, 0, null, 15, null, 0));
+        }
+        return new CsLodChunk("minecraft:the_nether", 0, 0, 0, palette, List.of("minecraft:nether_wastes"), sections);
+    }
+
+    @Test
+    public void aCaveTileShowsTheFloorBelowTheCeilingNotTheCeiling() {
+        XaeroTile tile = XaeroTileBuilder.build(cavern(40, 100), 48);
+        assertEquals(48, tile.caveStart);
+        assertEquals("minecraft:netherrack", tile.pixels[0].state);
+        assertEquals(40, tile.pixels[0].height);
+    }
+
+    @Test
+    public void aCaveScanStartingInsideTheCeilingPassesThroughItToTheAirBelow() {
+        XaeroTile tile = XaeroTileBuilder.build(cavern(80, 100), 105);
+        assertEquals("minecraft:netherrack", tile.pixels[0].state);
+        assertEquals(80, tile.pixels[0].height);
+    }
+
+    @Test
+    public void aCaveScanDoesNotLookDeeperThanTheCaveDepth() {
+        // caveStart 70 reaches down to 41; the floor at 40 is one block too deep, so the pixel is empty.
+        XaeroTile tile = XaeroTileBuilder.build(cavern(40, 100), 70);
+        assertEquals("minecraft:air", tile.pixels[0].state);
+    }
+
+    @Test
+    public void theSurfaceTileOfARoofedNetherIsItsCeiling() {
+        XaeroTile tile = XaeroTileBuilder.build(cavern(40, 100));
+        assertEquals("minecraft:bedrock", tile.pixels[0].state);
+        assertEquals(XaeroRegionCodec.SURFACE_CAVE_START, tile.caveStart);
+    }
 }

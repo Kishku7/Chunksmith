@@ -122,10 +122,8 @@ public final class XaeroTarget {
         if (!supportsDimension(dimension)) {
             return Outcome.UNCHANGED;
         }
-        if ("minecraft_the_nether".equals(dimension) && XaeroTileBuilder.isRoofed(chunks)) {
-            noteSkipped(dimension, "a bedrock-roofed Nether is shown by World Map through cave layers, which are not written yet");
-            return Outcome.UNCHANGED;
-        }
+        // A bedrock-roofed Nether is shown by World Map through cave layers, so it gets one file per layer.
+        boolean caves = "minecraft_the_nether".equals(dimension) && XaeroTileBuilder.isRoofed(chunks);
         try {
             Object processor = processor();
             if (!ready(processor)) {
@@ -143,6 +141,44 @@ public final class XaeroTarget {
             if (folder == null) {
                 return Outcome.NOT_READY;
             }
+            if (!caves) {
+                return injectLayer(folder, regionX, regionZ, chunks, XaeroRegionCodec.SURFACE_CAVE_START, SURFACE_LAYER);
+            }
+            Outcome overall = Outcome.UNCHANGED;
+            for (int layer = NETHER_FIRST_LAYER; layer <= NETHER_LAST_LAYER; layer++) {
+                Outcome one = injectLayer(folder.resolve("caves").resolve(Integer.toString(layer)), regionX, regionZ, chunks,
+                        layer * 16 + NETHER_LAYER_OFFSET, layer);
+                if (one == Outcome.FAILED || one == Outcome.NOT_READY) {
+                    return one;
+                }
+                if (one == Outcome.WROTE) {
+                    overall = Outcome.WROTE;
+                }
+            }
+            return overall;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            failures.incrementAndGet();
+            lastFailure = e.toString();
+            noteBroken(e);
+            return Outcome.FAILED;
+        }
+    }
+
+    /**
+     * The Nether cave layers we write. World Map's layer is the cave start shifted down four bits, and the cave start
+     * is where the player is (the first solid block above their head, at most three blocks up), so the Nether's 8 bands
+     * of 16 blocks (y 0 to 127) are layers 0 to 7. Each layer's tiles are drawn from the middle of its band, which is
+     * close enough that a player anywhere in the band sees the right cavern; World Map redraws the part around them from
+     * the real chunks as soon as they are loaded.
+     */
+    static final int NETHER_FIRST_LAYER = 0;
+    static final int NETHER_LAST_LAYER = 7;
+    static final int NETHER_LAYER_OFFSET = 8;
+
+    /** Writes one region file into {@code folder} (a surface or one cave layer's folder) and tells World Map. */
+    private static Outcome injectLayer(final Path folder, final int regionX, final int regionZ, final List<CsLodChunk> chunks,
+                                       final int caveStart, final int layerKey) {
+        try {
             Files.createDirectories(folder);
             Path file = folder.resolve(regionX + "_" + regionZ + ".zip");
 
@@ -160,7 +196,7 @@ public final class XaeroTarget {
             int[] ownedBefore = existing == null ? null : readOwned(ownedFile);
             XaeroRegionWriter.Region region;
             try {
-                region = XaeroRegionWriter.build(regionX, regionZ, chunks, existing, ownedBefore);
+                region = XaeroRegionWriter.build(regionX, regionZ, chunks, existing, ownedBefore, caveStart);
             } catch (IOException e) {
                 LOGGER.debug("Chunksmith: Xaero region {} {} could not be merged: {}", regionX, regionZ, e.toString());
                 return Outcome.UNCHANGED;
@@ -177,7 +213,7 @@ public final class XaeroTarget {
             tilesKept.addAndGet(region.tilesKept);
 
             File fileHandle = file.toFile();
-            onMainThread(() -> register(regionX, regionZ, fileHandle));
+            onMainThread(() -> register(regionX, regionZ, fileHandle, layerKey));
             return Outcome.WROTE;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException | IOException e) {
             failures.incrementAndGet();
@@ -246,7 +282,7 @@ public final class XaeroTarget {
      * exactly what its own world-open scan does per file; one it already holds is marked outdated and queued for
      * a reload so it reads our file instead of what it has in memory.
      */
-    private static void register(final int regionX, final int regionZ, final File file) {
+    private static void register(final int regionX, final int regionZ, final File file, final int layerKey) {
         try {
             Object processor = processor();
             if (!ready(processor)) {
@@ -254,10 +290,10 @@ public final class XaeroTarget {
             }
             Object region = call(processor, "getLeafMapRegion",
                     new Class<?>[] {int.class, int.class, int.class, boolean.class},
-                    SURFACE_LAYER, regionX, regionZ, false);
+                    layerKey, regionX, regionZ, false);
             Object dimension = call(call(processor, "getMapWorld"), "getCurrentDimension");
             Object layer = call(call(dimension, "getLayeredMapRegions"), "getLayer",
-                    new Class<?>[] {int.class}, SURFACE_LAYER);
+                    new Class<?>[] {int.class}, layerKey);
             if (region == null) {
                 Object known = call(layer, "getRegionDetection", new Class<?>[] {int.class, int.class}, regionX, regionZ);
                 Object complete = call(layer, "getCompleteRegionDetection", new Class<?>[] {int.class, int.class}, regionX, regionZ);

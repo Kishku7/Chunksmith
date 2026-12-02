@@ -160,7 +160,7 @@ public final class LodInjector {
         boolean mapWanted = mapInstalled && XaeroTarget.supportsDimension(dimension);
         InjectedIndex index = PERSISTED.computeIfAbsent(dimension, dim -> {
             InjectedIndex opened = InjectedIndex.open(storeRoot, dim,
-                    InjectedIndex.epochFor(voxyInstalled, dhInstalled, mapInstalled, CsLodCodec.VERSION),
+                    InjectedIndex.epochFor(voxyInstalled, dhInstalled, mapInstalled, dim, CsLodCodec.VERSION),
                     CsLodClientConfig.reinjectOnJoin());
             if (opened != null && opened.size() > 0) {
                 for (long[] entry : opened.entries()) {
