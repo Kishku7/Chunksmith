@@ -167,8 +167,21 @@ public final class CsLodProtocol {
     /** Server capability bit, appended to the hello: this server understands {@link #C2S_INJECTED}. */
     public static final int CAP_INJECTION_REPORT = 1;
 
+    /**
+     * Server capability bit (5.0.0-alpha.5): this server tags every dimension's LOD store with a generation id,
+     * sends it with every index and summary, and sends {@link #S2C_INVALIDATE} when the store is reset.
+     */
+    public static final int CAP_STORE_GENERATION = 2;
+
     /** Every capability this build has, advertised in every hello it sends. */
-    public static final int SERVER_CAPABILITIES = CAP_INJECTION_REPORT;
+    public static final int SERVER_CAPABILITIES = CAP_INJECTION_REPORT | CAP_STORE_GENERATION;
+
+    /**
+     * S2C: "the LOD store for this dimension was reset; throw away what you hold for it and start again" (5.0.0-alpha.5).
+     * Carries the dimension and the new generation id. Additive: an older client drops the unknown id, and learns
+     * the same thing from the generation that rides on the next summary or index.
+     */
+    public static final byte S2C_INVALIDATE = 107;
 
     /** Longest renderer name accepted in an injection report; the names in use are under 20. */
     public static final int MAX_RENDERER_NAME = 32;

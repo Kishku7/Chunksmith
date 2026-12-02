@@ -162,6 +162,24 @@ public final class CsLodServerBukkit implements PluginMessageListener {
     private CsLodServerBukkit() {
     }
 
+    /** Tells every Chunksmith client that spoke to us that a dimension's LOD store was reset (S2C_INVALIDATE). */
+    public static void invalidate(String dimension, long generation) {
+        Plugin owner = plugin;
+        if (owner == null) {
+            return;
+        }
+        try {
+            byte[] message = withLengthPrefix(CsLodMessages.encode(new CsLodMessages.Invalidate(dimension, generation)));
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                if (SPOKEN.contains(player.getUniqueId())) {
+                    player.sendPluginMessage(owner, CHANNEL, message);
+                }
+            }
+        } catch (IOException e) {
+            LOGGER.warning("Chunksmith: could not build the LOD reset notice: " + e);
+        }
+    }
+
     /** Called from {@code onEnable}, after the config exists. Safe to call when LOD is off. */
     public static void enable(Plugin owner, Config config) {
         plugin = owner;
@@ -531,10 +549,12 @@ public final class CsLodServerBukkit implements PluginMessageListener {
                 LOGGER.warning(CsLodReachNotice.explain(server.getPort(), false));
             }
 
+            // Which store this is. A client that cached a different one holds terrain from a store that is gone.
+            long generation = CsLodStoreGeneration.current(dir);
             byte[] message = summaryOnly
                     ? CsLodMessages.encode(new CsLodMessages.RegionSummary(dimension,
-                            scanned.regions().size(), CsLodIndexScan.aggregate(scanned.regions())))
-                    : CsLodMessages.encode(new CsLodMessages.RegionIndex(dimension, scanned.regions()));
+                            scanned.regions().size(), CsLodIndexScan.aggregate(scanned.regions()), generation))
+                    : CsLodMessages.encode(new CsLodMessages.RegionIndex(dimension, scanned.regions(), generation));
 
             Player online = Bukkit.getPlayer(uuid);
             if (online != null && online.isOnline()) {

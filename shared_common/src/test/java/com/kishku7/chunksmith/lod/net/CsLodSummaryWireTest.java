@@ -34,7 +34,7 @@ import java.util.List;
 
 /**
  * The two new v2 messages, on the wire. That includes the number the whole design rests on: one
- * idle sync poll is 22 bytes out and 34 bytes back.
+ * idle sync poll is 22 bytes out and 42 bytes back.
  *
  * <p>That is the reason a 30-second poll from a hundred clients is affordable, so it is asserted
  * here rather than merely claimed in a comment.
@@ -52,12 +52,12 @@ public class CsLodSummaryWireTest {
         assertEquals(CsLodProtocol.C2S_REQUEST_SUMMARY, request[0]);
     }
 
-    // id (1) + UTF (2 + 19) + count (4) + aggregate (8) = 34 bytes.
+    // id (1) + UTF (2 + 19) + count (4) + aggregate (8) + generation (8) = 42 bytes.
     @Test
-    public void answeringCosts34Bytes() throws IOException {
+    public void answeringCosts42Bytes() throws IOException {
         byte[] reply = CsLodMessages.encode(
                 new CsLodMessages.RegionSummary(OVERWORLD, 81, 0x0BAD_C0FFEE_1234L));
-        assertEquals("a sync answer must stay tiny", 34, reply.length);
+        assertEquals("a sync answer must stay tiny", 42, reply.length);
         assertEquals(CsLodProtocol.S2C_SUMMARY, reply[0]);
     }
 
@@ -77,7 +77,7 @@ public class CsLodSummaryWireTest {
         byte[] summary = CsLodMessages.encode(new CsLodMessages.RegionSummary(OVERWORLD, 81, 7L));
 
         assertTrue("an 81-region index is over a kilobyte", index.length > 1_000);
-        assertTrue("and the summary that stands in for it is under 40 bytes", summary.length < 40);
+        assertTrue("and the summary that stands in for it is under 50 bytes", summary.length < 50);
     }
 
     @Test
@@ -128,5 +128,28 @@ public class CsLodSummaryWireTest {
         // 4, not 3. The number tracks the mod's major version from 4.0.0 on, so v3 was never
         // minted. If this fails, decide whether the wire really changed before moving it.
         assertEquals(4, CsLodProtocol.VERSION);
+    }
+
+    @org.junit.Test
+    public void theGenerationSurvivesTheWireAndAnOlderServerLeavesItOut() throws IOException {
+        byte[] with = CsLodMessages.encode(new CsLodMessages.RegionSummary(OVERWORLD, 3, 7L, 0x1122_3344_5566L));
+        java.io.DataInputStream in = CsLodMessages.reader(with);
+        in.readByte();
+        assertEquals(0x1122_3344_5566L, CsLodMessages.decodeRegionSummary(in).generation());
+        // An older server's 34-byte answer has no generation: 0 means "not sent".
+        byte[] old = java.util.Arrays.copyOf(with, with.length - 8);
+        java.io.DataInputStream oldIn = CsLodMessages.reader(old);
+        oldIn.readByte();
+        assertEquals(0L, CsLodMessages.decodeRegionSummary(oldIn).generation());
+    }
+
+    @org.junit.Test
+    public void anInvalidateRoundTrips() throws IOException {
+        byte[] wire = CsLodMessages.encode(new CsLodMessages.Invalidate("minecraft_the_nether", -42L));
+        java.io.DataInputStream in = CsLodMessages.reader(wire);
+        assertEquals(CsLodProtocol.S2C_INVALIDATE, in.readByte());
+        CsLodMessages.Invalidate back = CsLodMessages.decodeInvalidate(in);
+        assertEquals("minecraft_the_nether", back.dimension());
+        assertEquals(-42L, back.generation());
     }
 }

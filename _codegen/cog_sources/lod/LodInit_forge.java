@@ -27,7 +27,15 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
+//[[[cog
+// import cog, compat
+// if compat.forge_new_eventbus(mcver):
+//     cog.outl("import net.minecraftforge.eventbus.api.listener.SubscribeEvent;")
+// else:
+//     cog.outl("import net.minecraftforge.eventbus.api.SubscribeEvent;")
+//]]]
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+//[[[end]]]
 import net.minecraftforge.fml.common.Mod;
 import com.kishku7.chunksmith.lod.net.CsLodServerNet;
 import net.minecraftforge.fml.ModList;
@@ -127,7 +135,28 @@ public final class LodInit {
         LodSupport.shutdown();
     }
 
+    // Forge split ServerTickEvent into Pre/Post after forge 48; 47 (1.20.1) has one phased event. Post is the
+    // same moment as Phase.END. See compat.forge_tick_event_split.
+    //[[[cog
+    // import cog, compat
+    // if compat.forge_tick_event_split(mcver):
+    //     cog.outl("    @SubscribeEvent")
+    //     cog.outl("    public static void onServerTick(TickEvent.ServerTickEvent.Post event) {")
+    // else:
+    //     cog.outl("    @SubscribeEvent")
+    //     cog.outl('    @SuppressWarnings("removal")  // no Pre/Post below forge 49; phase is the only shape that spans this cell')
+    //     cog.outl("    public static void onServerTick(TickEvent.ServerTickEvent event) {")
+    //     cog.outl("        if (event.phase != TickEvent.Phase.END) {")
+    //     cog.outl("            return;")
+    //     cog.outl("        }")
+    // cog.outl("        MinecraftServer current = server;")
+    // cog.outl("        if (current != null) {")
+    // cog.outl("            CsLodServerNet.tick(current);")
+    // cog.outl("        }")
+    // cog.outl("    }")
+    //]]]
     @SubscribeEvent
+    @SuppressWarnings("removal")
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
             return;
@@ -137,4 +166,5 @@ public final class LodInit {
             CsLodServerNet.tick(current);
         }
     }
+    //[[[end]]]
 }

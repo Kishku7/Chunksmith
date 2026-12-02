@@ -28,6 +28,8 @@ import com.kishku7.chunksmith.lod.client.CsLodManifest;
 import com.kishku7.chunksmith.lod.client.CsLodDimension;
 import com.kishku7.chunksmith.lod.client.CsLodDownloader;
 import com.kishku7.chunksmith.lod.client.CsLodStore;
+import com.kishku7.chunksmith.lod.CsLodStoreGeneration;
+import com.kishku7.chunksmith.lod.xaero.XaeroTarget;
 import com.kishku7.chunksmith.lod.client.Renderers;
 import com.kishku7.chunksmith.lod.net.CsLodMessages;
 import com.kishku7.chunksmith.lod.net.CsLodProtocol;
@@ -435,6 +437,15 @@ public final class CsLodClientNet {
         List<CsLodMessages.RegionEntry> mine = lastIndex;
 
         Thread worker = new Thread(() -> {
+            // The server's store is a different one from the one our cache was filled from: nothing we hold is its.
+            if (checkGeneration(dimension, summary.generation(), false)) {
+                Minecraft.getInstance().execute(() -> {
+                    if (dimension.equals(activeDimension)) {
+                        requestIndex(dimension);
+                    }
+                });
+                return;
+            }
             CsLodManifest manifest = CsLodManifest.open(root, dimension);
             if (manifest == null) {
                 return;
@@ -617,6 +628,7 @@ public final class CsLodClientNet {
                 case CsLodProtocol.S2C_SUMMARY -> summary(CsLodMessages.decodeRegionSummary(in));
                 case CsLodProtocol.S2C_INDEX -> index(CsLodMessages.decodeRegionIndex(in));
                 case CsLodProtocol.S2C_CHUNK -> slice(CsLodMessages.decodeRegionSlice(in));
+                case CsLodProtocol.S2C_INVALIDATE -> invalidate(CsLodMessages.decodeInvalidate(in));
                 case CsLodProtocol.S2C_CLIENT_SETTING ->
                         // A 3.x server asking us to change a client setting. Compat only -- see the class.
                         CsLodLegacySettings.handle(CsLodMessages.decodeClientSetting(in));
@@ -717,6 +729,9 @@ public final class CsLodClientNet {
         String offered = hello.worldId() == null ? "" : hello.worldId();
         worldId = CsLodWorldId.isValid(offered) ? offered : "";
         serverDimensions = hello.dimensions();
+        if ((hello.capabilities() & CsLodProtocol.CAP_STORE_GENERATION) != 0) {
+            discardAbsent(serverDimensions);
+        }
 
         // The dimension is the one the player is standing in, NEVER the first one the server listed.
         // That single line was the 3.1.0-beta-2 bug; see the note on activeDimension.
@@ -840,6 +855,123 @@ public final class CsLodClientNet {
         return named.isEmpty() ? host : named;
     }
 
+    /** Whether {@link #checkGeneration} would discard the cache for this dimension. Touches nothing. */
+    private static boolean generationMismatch(final String dimension, final long generation, final boolean force) {
+        if (generation == 0L) {
+            return false;
+        }
+        Path dir = CsLodStore.dimensionDir(storeRoot(), dimension);
+        if (dir == null) {
+            return false;
+        }
+        long known = CsLodStoreGeneration.recorded(dir);
+        if (force) {
+            return true;
+        }
+        if (known == generation) {
+            return false;
+        }
+        return known != 0L || (Files.isDirectory(dir) && CsLodStoreGeneration.hasRegions(dir));
+    }
+
+    /**
+     * Compares the server's store generation with the one our cache for this dimension was filled from (5.0.0-alpha.5).
+     * A different one means the server's store was reset or replaced, so every region we hold, the record of what we gave
+     * the renderer, and the map tiles we wrote describe terrain that no longer exists: all of it is discarded and
+     * fetched again. A cache with no recorded generation (one an older build made) cannot be vouched for either, so it is
+     * discarded once. Returns true when it discarded anything.
+     *
+     * @param force true when the server said so outright ({@code S2C_INVALIDATE}), whatever we recorded
+     */
+    private static boolean checkGeneration(final String dimension, final long generation, final boolean force) {
+        if (generation == 0L) {
+            return false;   // an older server: it never sends one
+        }
+        Path dir = CsLodStore.dimensionDir(storeRoot(), dimension);
+        if (dir == null) {
+            return false;
+        }
+        long known = CsLodStoreGeneration.recorded(dir);
+        if (!generationMismatch(dimension, generation, force)) {
+            if (known != generation) {
+                CsLodStoreGeneration.record(dir, generation);   // nothing cached yet: just remember whose store this is
+            }
+            return false;
+        }
+        discard(dimension, dir, "the server's LOD store for " + dimension + " is a different one from the store my cache for it"
+                + " came from (was " + (known == 0L ? "unrecorded" : Long.toHexString(known)) + ", now "
+                + Long.toHexString(generation) + ")");
+        CsLodStoreGeneration.record(dir, generation);
+        return true;
+    }
+
+    /**
+     * Throws away everything held for one dimension: the cached regions, the record of what the renderer was given, and
+     * the map tiles Chunksmith wrote (never the ones the player explored). Distant Horizons cannot be emptied from
+     * outside, so it keeps its copy until the store's chunks replace it.
+     */
+    private static void discard(final String dimension, final Path dir, final String why) {
+        LodInjector.stop();
+        LodInjector.reset();
+        cancel();
+        downloader = null;
+        lastIndex = List.of();
+        long removed = deleteTree(dir);
+        int tiles = Renderers.hasMap() ? XaeroTarget.purge(dimension) : 0;
+        LOGGER.info("Chunksmith: {}, so I discarded {} cached file(s), the record of what I gave the renderer and {} Xaero region"
+                        + " file(s). Distant Horizons keeps its own copy: chunks the store re-sends replace it.",
+                why, Math.max(removed, 0L), tiles);
+    }
+
+    /**
+     * A server that tags its stores (alpha.5 and later) listed the dimensions it has data for. A dimension we hold a cache
+     * of that is NOT on that list has no store any more, which is a reset with nothing yet regenerated, so what we hold is
+     * from a store that is gone. Runs off the game thread.
+     */
+    private static void discardAbsent(final List<String> serverHas) {
+        Thread worker = new Thread(() -> {
+            Path root = storeRoot();
+            if (!Files.isDirectory(root)) {
+                return;
+            }
+            try (var children = Files.newDirectoryStream(root)) {
+                for (Path child : children) {
+                    String name = child.getFileName().toString();
+                    Path dir = CsLodStore.dimensionDir(root, name);
+                    if (dir == null || serverHas.contains(name) || !Files.isDirectory(dir)) {
+                        continue;
+                    }
+                    if (CsLodStoreGeneration.hasRegions(dir) || Files.exists(dir.resolve(".injected"))) {
+                        discard(name, dir, "the server no longer has an LOD store for " + name);
+                    }
+                }
+            } catch (IOException e) {
+                LOGGER.debug("Chunksmith: could not look for stale LOD caches: {}", e.toString());
+            }
+        }, "chunksmith-lod-stale");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    /** The server reset the LOD store of a dimension and told us so. */
+    private static void invalidate(final CsLodMessages.Invalidate notice) {
+        final String dimension = notice.dimension();
+        if (CsLodStore.dimensionDir(storeRoot(), dimension) == null) {
+            LOGGER.warn("Chunksmith: server sent a malformed dimension id in a LOD reset; ignoring it");
+            return;
+        }
+        Thread worker = new Thread(() -> {
+            checkGeneration(dimension, notice.generation(), true);
+            Minecraft.getInstance().execute(() -> {
+                if (dimension.equals(activeDimension)) {
+                    requestIndex(dimension);
+                }
+            });
+        }, "chunksmith-lod-invalidate");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
     /** Asks what is in range right now, and remembers where we asked from. */
     private static void requestIndex(String dimension) {
         if (!busy.compareAndSet(false, true)) {
@@ -866,6 +998,17 @@ public final class CsLodClientNet {
         if (CsLodStore.dimensionDir(root, advertised.dimension()) == null) {
             LOGGER.warn("Chunksmith: server sent a malformed dimension id; ignoring the region index");
             busy.set(false);
+            return;
+        }
+        // Before anything is diffed against the cache: if the server's store changed identity, the cache is empty now.
+        // The discard deletes files, so it runs off this thread and the index is handled again once it is done.
+        if (generationMismatch(advertised.dimension(), advertised.generation(), false)) {
+            Thread purge = new Thread(() -> {
+                checkGeneration(advertised.dimension(), advertised.generation(), false);
+                Minecraft.getInstance().execute(() -> index(advertised));
+            }, "chunksmith-lod-purge");
+            purge.setDaemon(true);
+            purge.start();
             return;
         }
         // Keep what the server ADVERTISED, not what we went on to fetch. The sync poll folds our copy

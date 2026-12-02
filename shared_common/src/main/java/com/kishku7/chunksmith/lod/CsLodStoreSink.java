@@ -50,6 +50,12 @@ public final class CsLodStoreSink implements LodSink {
         this.writer.start();
     }
 
+    /** Drops everything queued and everything stored, and gives the store a new generation. Returns the regions removed. */
+    public int reset() {
+        queue.clear();
+        return store.wipe();
+    }
+
     @Override
     public boolean offer(Object chunk) {
         if (!(chunk instanceof final CsLodChunk record)) {

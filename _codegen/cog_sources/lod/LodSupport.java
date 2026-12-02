@@ -21,6 +21,7 @@
 
 package com.kishku7.chunksmith.lod;
 
+import com.kishku7.chunksmith.lod.net.CsLodServerNet;
 import com.kishku7.chunksmith.util.WorldEnterLod;
 import com.kishku7.chunksmith.util.WorldEnterFreeze;
 import com.kishku7.chunksmith.util.RendererNames;
@@ -77,11 +78,67 @@ public final class LodSupport {
     }
 
     /**
+     * Finds LOD stores whose world is gone and resets them. A store holds records of a world's chunks; if the folder
+     * that world kept them in has been deleted, those records describe terrain that no longer exists and every client
+     * would keep drawing it. Runs once, at startup, before any sink holds a file open.
+     */
+    public static void guardStores(MinecraftServer server) {
+        Path worldRoot = server.getWorldPath(LevelResource.ROOT);
+        for (ServerLevel level : server.getAllLevels()) {
+            Path store = storeRoot(level);
+            if (CsLodStoreGeneration.isOrphan(worldRoot, dimensionKey(level), store)) {
+                int removed = CsLodStoreGeneration.wipe(store);
+                LOGGER.warn("Chunksmith: the world data for {} is gone but its LOD store was still here, so the store was"
+                        + " reset ({} region file(s) removed). Clients will be told to drop what they hold for it.",
+                        dimensionKey(level), removed);
+            }
+        }
+    }
+
+    /**
+     * Resets the LOD store of one dimension (or all), tells every connected Chunksmith client to drop what it holds, and
+     * returns the number of region files removed. A client that is offline learns the same thing from the new
+     * generation on its next join.
+     *
+     * @param dimension a dimension key such as {@code minecraft_the_nether}, or null for every dimension
+     */
+    public static int resetStore(MinecraftServer server, String dimension) {
+        int removed = 0;
+        for (ServerLevel level : server.getAllLevels()) {
+            String key = dimensionKey(level);
+            if (dimension != null && !dimension.equals(key)) {
+                continue;
+            }
+            Path dir = storeRoot(level);
+            boolean viaSink = false;
+            LodSink sink = SINKS.get(dimensionId(level));
+            if (sink != null) {
+                for (LodSink leaf : leaves(sink)) {
+                    if (leaf instanceof final CsLodStoreSink store) {
+                        removed += store.reset();
+                        viaSink = true;
+                    }
+                }
+            }
+            if (!viaSink) {
+                removed += CsLodStoreGeneration.wipe(dir);
+            }
+            PRESENCE.remove(dimensionId(level));
+            long generation = CsLodStoreGeneration.current(dir);
+            CsLodServerNet.invalidate(server, key, generation);
+            LOGGER.info("Chunksmith: LOD store for {} reset (generation {}); connected clients were told.",
+                    key, Long.toHexString(generation));
+        }
+        return removed;
+    }
+
+    /**
      * Publishes the CSLOD presence provider, so the pregen's skip decision can see the store. That is the
      * whole wiring for "a re-run fills LOD holes". {@code GenerationTask} lives in shared_common and cannot
      * see this class; it asks {@link LodPresence}, and this is what answers.
      */
     public static void install(MinecraftServer server) {
+        guardStores(server);
         LodPresence.setProvider(worldName -> presenceIndexFor(server, worldName));
         HorizonGuard.install(server);
     }

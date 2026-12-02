@@ -123,6 +123,7 @@ public final class ChunksmithBukkit extends JavaPlugin implements Listener {
             disablePauseWhenEmptySeconds();
         }
         installOverreachDiagnostic();
+        LodSupport.guardStores();
         LodSupport.announce(chunky.getConfig());
         // Connect the LOD serving path. Everything it needs has shipped in this jar since
         // 3.2.0; nothing ever started it (mod_support #18).

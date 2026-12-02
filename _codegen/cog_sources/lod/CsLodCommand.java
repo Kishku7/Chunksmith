@@ -116,6 +116,25 @@ public final class CsLodCommand {
             return 1;
         }));
 
+        // Resets the server's LOD store and tells every client to drop what it holds. For a world whose chunks were
+        // wiped or regenerated; without it clients keep drawing the terrain that is gone.
+        lod.then(Commands.literal("reset")
+                .executes(context -> {
+                    CommandSourceStack source = context.getSource();
+                    ServerLevel level = source.getLevel();
+                    int removed = LodSupport.resetStore(source.getServer(), LodSupport.dimensionKey(level));
+                    say(source, "reset the LOD store of " + LodSupport.dimensionKey(level) + ": " + removed
+                            + " region file(s) removed. Connected clients were told to drop what they hold for it.");
+                    return 1;
+                })
+                .then(Commands.literal("all").executes(context -> {
+                    CommandSourceStack source = context.getSource();
+                    int removed = LodSupport.resetStore(source.getServer(), null);
+                    say(source, "reset every dimension's LOD store: " + removed + " region file(s) removed. Connected"
+                            + " clients were told to drop what they hold.");
+                    return 1;
+                })));
+
         lod.then(Commands.literal("clients").executes(context -> {
             CommandSourceStack source = context.getSource();
             java.util.List<ServerPlayer> players = source.getServer().getPlayerList().getPlayers();

@@ -22,7 +22,15 @@
 package com.kishku7.chunksmith.lod.client;
 
 import net.minecraftforge.api.distmarker.Dist;
+//[[[cog
+// import cog, compat
+// if compat.forge_new_eventbus(mcver):
+//     cog.outl("import net.minecraftforge.eventbus.api.listener.SubscribeEvent;")
+// else:
+//     cog.outl("import net.minecraftforge.eventbus.api.SubscribeEvent;")
+//]]]
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+//[[[end]]]
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 

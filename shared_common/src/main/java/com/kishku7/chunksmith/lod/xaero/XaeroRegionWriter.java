@@ -125,6 +125,29 @@ public final class XaeroRegionWriter {
         return new Region(XaeroRegionCodec.encode(tiles), added, kept, owned);
     }
 
+    /**
+     * Removes the tiles we wrote and World Map has not redrawn, keeping every tile the player explored. {@code ownedBefore}
+     * is {@link Region#owned} from the last pass. Used when the server's LOD store was reset: those tiles show terrain that
+     * no longer exists. {@link Region#tilesAdded} carries the number removed.
+     */
+    public static Region clearOwned(final byte[] existingRegionBytes, final int[] ownedBefore) throws IOException {
+        XaeroTile[] tiles = XaeroRegionCodec.decode(existingRegionBytes);
+        int removed = 0;
+        int kept = 0;
+        for (int i = 0; i < tiles.length; i++) {
+            if (tiles[i] == null) {
+                continue;
+            }
+            if (ownedBefore != null && ownedBefore[i] != 0 && tiles[i].contentHash() == ownedBefore[i]) {
+                tiles[i] = null;
+                removed++;
+            } else {
+                kept++;
+            }
+        }
+        return new Region(XaeroRegionCodec.encode(tiles), removed, kept, new int[XaeroRegionCodec.TILES * XaeroRegionCodec.TILES]);
+    }
+
     /** Convenience for callers with no existing file. */
     public static Region build(final int regionX, final int regionZ, final Iterable<CsLodChunk> chunks) throws IOException {
         return build(regionX, regionZ, chunks, null);

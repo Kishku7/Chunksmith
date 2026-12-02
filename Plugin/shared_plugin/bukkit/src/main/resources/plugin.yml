@@ -74,6 +74,12 @@ permissions:
   chunksmith.command.trim:
     default: op
     children: [chunksmith.command]
+  chunksmith.command.inhabited:
+    default: op
+    children: [chunksmith.command]
+  chunksmith.command.horizon:
+    default: op
+    children: [chunksmith.command]
   chunksmith.command.worldborder:
     default: op
     children: [chunksmith.command]
@@ -165,6 +171,12 @@ permissions:
     default: op
     children: [chunky.command]
   chunky.command.trim:
+    default: op
+    children: [chunky.command]
+  chunky.command.inhabited:
+    default: op
+    children: [chunky.command]
+  chunky.command.horizon:
     default: op
     children: [chunky.command]
   chunky.command.worldborder:

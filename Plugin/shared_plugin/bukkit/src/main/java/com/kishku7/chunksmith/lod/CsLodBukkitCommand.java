@@ -75,12 +75,29 @@ public final class CsLodBukkitCommand {
             clients(sender);
             return;
         }
+        if (rest.length > 0 && "reset".equalsIgnoreCase(rest[0])) {
+            // /cs lod reset [all]: reset the store of the world the sender is in (or every world) and tell the clients.
+            boolean all = rest.length > 1 && "all".equalsIgnoreCase(rest[1]);
+            String dimension = null;
+            if (!all) {
+                World here = sender.isPlayer() ? Bukkit.getWorld(sender.getWorld().getName()) : null;
+                if (here == null) {
+                    say(sender, "from the console, use /cs lod reset all");
+                    return;
+                }
+                dimension = LodSupport.dimensionKey(here);
+            }
+            int removed = LodSupport.resetStore(dimension);
+            say(sender, "reset " + (all ? "every dimension's" : "the") + " LOD store" + (all ? "" : " of " + dimension)
+                    + ": " + removed + " region file(s) removed. Connected clients were told to drop what they hold.");
+            return;
+        }
         status(sender);
     }
 
     public static List<String> suggestions(final String[] rest) {
         if (rest.length <= 1) {
-            return List.of("status", "token", "clients");
+            return List.of("status", "token", "clients", "reset");
         }
         if ("token".equalsIgnoreCase(rest[0])) {
             List<String> names = new ArrayList<>();

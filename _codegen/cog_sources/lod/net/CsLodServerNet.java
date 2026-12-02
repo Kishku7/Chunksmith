@@ -22,6 +22,7 @@
 package com.kishku7.chunksmith.lod.net;
 
 import com.kishku7.chunksmith.ChunksmithProvider;
+import com.kishku7.chunksmith.lod.CsLodStoreGeneration;
 import com.kishku7.chunksmith.lod.net.CsLodControl;
 import com.kishku7.chunksmith.lod.net.CsLodGrowth;
 import com.kishku7.chunksmith.lod.HorizonGuard;
@@ -708,6 +709,22 @@ public final class CsLodServerNet {
         send(player, data);
     }
 
+    /** Tells every connected Chunksmith client that a dimension's LOD store was reset (S2C_INVALIDATE). */
+    public static void invalidate(MinecraftServer server, String dimension, long generation) {
+        byte[] message;
+        try {
+            message = CsLodMessages.encode(new CsLodMessages.Invalidate(dimension, generation));
+        } catch (IOException e) {
+            LOGGER.warn("Chunksmith: could not build the LOD reset notice: {}", e.toString());
+            return;
+        }
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (hasLodClient(player)) {
+                send(player, message);
+            }
+        }
+    }
+
     /**
      * Checks whether this player's client has actually spoken the LOD protocol to us. The hello is
      * the only signal that there is a Chunksmith on the other end, and it matters for {@code /cslod
@@ -868,15 +885,17 @@ public final class CsLodServerNet {
                         CsLodCapNotice.explain(scanned, budgetMb));
             }
             List<CsLodMessages.RegionEntry> regions = scanned.regions();
+            // Which store this is. A client that cached a different one holds terrain from a store that is gone.
+            long generation = CsLodStoreGeneration.current(dir);
 
             byte[] message;
             if (request.summaryOnly()) {
                 message = CsLodMessages.encode(new CsLodMessages.RegionSummary(
-                        request.dimension(), regions.size(), CsLodIndexScan.aggregate(regions)));
+                        request.dimension(), regions.size(), CsLodIndexScan.aggregate(regions), generation));
                 LOGGER.debug("Chunksmith: LOD sync summary for {}, {} regions of {}",
                         request.name(), regions.size(), request.dimension());
             } else {
-                message = CsLodMessages.encode(new CsLodMessages.RegionIndex(request.dimension(), regions));
+                message = CsLodMessages.encode(new CsLodMessages.RegionIndex(request.dimension(), regions, generation));
             }
 
             // Back to the main thread to send: the send is the one part of this that touches a live player

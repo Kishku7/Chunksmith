@@ -53,8 +53,26 @@ configurations {
 // Cog-generated source (produced by cog-gen.ps1 from _codegen/cog_sources for this MC version).
 sourceSets.main.java.srcDir 'gen/src/main/java'
 
+repositories {
+    // The Modrinth maven -- the ONLY place DH's standalone API artifact is published.
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
+    }
+}
+
 dependencies {
     minecraft "net.minecraftforge:forge:${project.findProperty('forge_version')}"
+
+    // The LOD client (5.0.0-alpha.5) is the same source on every LOD cell, so it compiles against Distant Horizons'
+    // API even here, where no DH build exists for Forge: the classes are only loaded when DH is detected, which
+    // never happens on this loader. Both are compileOnly and never shipped (DH is LGPL); the feature this cell
+    // actually feeds is Xaero's World Map, which it reaches by reflection.
+    compileOnly 'maven.modrinth:distanthorizonsapi:7.0.0'
+    compileOnly files("../../libs/DistantHorizons-3.2.0-b-1.21.1.jar")
 
     // Mixin annotations only (compile classpath). NO annotation processor -- mojmap-native, no refmap.
     compileOnly 'org.spongepowered:mixin:0.8.5'

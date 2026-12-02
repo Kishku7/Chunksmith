@@ -118,6 +118,67 @@ public final class LodSupport {
     }
 
     /**
+     * Finds LOD stores whose world data is gone and resets them (5.0.0-alpha.5). A store describes a world's chunks; if the
+     * folders that world kept them in were deleted, every client would keep drawing terrain that no longer exists.
+     */
+    public static void guardStores() {
+        for (World world : org.bukkit.Bukkit.getWorlds()) {
+            Path store = storeRoot(world);
+            if (!CsLodStoreGeneration.hasRegions(store)) {
+                continue;
+            }
+            Path folder = world.getWorldFolder().toPath();
+            boolean hasChunks = hasChunks(folder.resolve("region")) || hasChunks(folder.resolve("DIM-1").resolve("region"))
+                    || hasChunks(folder.resolve("DIM1").resolve("region"))
+                    || hasChunks(folder.resolve("dimensions").resolve(world.getKey().getNamespace())
+                            .resolve(world.getKey().getKey()).resolve("region"));
+            if (!hasChunks) {
+                int removed = CsLodStoreGeneration.wipe(store);
+                LOGGER.warning("Chunksmith: the world data for " + dimensionKey(world) + " is gone but its LOD store was still"
+                        + " here, so the store was reset (" + removed + " region file(s) removed).");
+            }
+        }
+    }
+
+    private static boolean hasChunks(Path regionDir) {
+        if (!java.nio.file.Files.isDirectory(regionDir)) {
+            return false;
+        }
+        try (java.nio.file.DirectoryStream<Path> stream = java.nio.file.Files.newDirectoryStream(regionDir, "*.mca")) {
+            return stream.iterator().hasNext();
+        } catch (java.io.IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Resets the LOD store of one dimension (or all) and tells every connected Chunksmith client to drop what it holds.
+     * Returns the number of region files removed.
+     *
+     * @param dimension a dimension key such as {@code minecraft_the_nether}, or null for every dimension
+     */
+    public static int resetStore(String dimension) {
+        int removed = 0;
+        for (World world : org.bukkit.Bukkit.getWorlds()) {
+            String key = dimensionKey(world);
+            if (dimension != null && !dimension.equals(key)) {
+                continue;
+            }
+            LodSink sink = SINKS.get(world.getKey().toString());
+            if (sink instanceof final CsLodStoreSink store) {
+                removed += store.reset();
+            } else {
+                removed += CsLodStoreGeneration.wipe(storeRoot(world));
+            }
+            long generation = CsLodStoreGeneration.current(storeRoot(world));
+            CsLodServerBukkit.invalidate(key, generation);
+            LOGGER.info("Chunksmith: LOD store for " + key + " reset (generation " + Long.toHexString(generation)
+                    + "); connected clients were told.");
+        }
+        return removed;
+    }
+
+    /**
      * Returns {@code <world>/chunksmith/lod/<dim>}, our own tree, which matches the mod-loader
      * layout exactly.
      *

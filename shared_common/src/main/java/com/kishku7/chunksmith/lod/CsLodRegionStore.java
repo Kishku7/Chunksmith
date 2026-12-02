@@ -215,6 +215,19 @@ public final class CsLodRegionStore {
         void visit(CsLodChunk chunk) throws IOException;
     }
 
+    /**
+     * Resets the store: closes every open region file, deletes them, and gives the store a new generation so clients
+     * know what they hold is from a store that no longer exists. Returns the number of region files removed.
+     */
+    public synchronized int wipe() {
+        try {
+            close();
+        } catch (IOException e) {
+            // A handle that would not close is deleted from under, or left for the new generation to outrank.
+        }
+        return CsLodStoreGeneration.wipe(root);
+    }
+
     /** Closes every open region file. */
     public synchronized void close() throws IOException {
         IOException first = null;

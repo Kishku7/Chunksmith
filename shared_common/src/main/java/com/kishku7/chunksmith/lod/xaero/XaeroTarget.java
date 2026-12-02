@@ -223,6 +223,81 @@ public final class XaeroTarget {
         }
     }
 
+    /**
+     * Removes the map tiles Chunksmith wrote for a dimension, leaving everything the player explored. Called when the
+     * server says its LOD store was reset: those tiles describe terrain that no longer exists. Returns the number of
+     * region files touched.
+     */
+    public static int purge(final String dimension) {
+        if (!supportsDimension(dimension)) {
+            return 0;
+        }
+        try {
+            Object processor = processor();
+            Object saveLoad = call(processor, "getMapSaveLoad");
+            String worldId = (String) call(processor, "getCurrentWorldId");
+            String mwId = (String) call(processor, "getCurrentMWId");
+            if (saveLoad == null || worldId == null || mwId == null) {
+                return 0;
+            }
+            Path folder = (Path) saveLoad.getClass().getMethod("getMWSubFolder", String.class, String.class, String.class)
+                    .invoke(saveLoad, worldId, folderName(dimension), mwId);
+            if (folder == null) {
+                return 0;
+            }
+            // Only the dimension World Map has loaded needs telling; any other is not in its memory.
+            String current = ready(processor) ? (String) call(processor, "getCurrentDimId") : null;
+            boolean loaded = current != null && current.equals(folderName(dimension));
+            int touched = purgeFolder(folder, SURFACE_LAYER, loaded);
+            for (int layer = NETHER_FIRST_LAYER; layer <= NETHER_LAST_LAYER; layer++) {
+                touched += purgeFolder(folder.resolve("caves").resolve(Integer.toString(layer)), layer, loaded);
+            }
+            return touched;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            LOGGER.debug("Chunksmith: could not clear Xaero tiles for {}: {}", dimension, e.toString());
+            return 0;
+        }
+    }
+
+    private static int purgeFolder(final Path folder, final int layerKey, final boolean loaded) {
+        if (!Files.isDirectory(folder)) {
+            return 0;
+        }
+        int touched = 0;
+        try (java.nio.file.DirectoryStream<Path> owned = Files.newDirectoryStream(folder, "*.csown")) {
+            for (Path ownedFile : owned) {
+                String name = ownedFile.getFileName().toString();
+                String[] parts = name.substring(0, name.length() - ".csown".length()).split("_");
+                if (parts.length != 2) {
+                    continue;
+                }
+                try {
+                    int regionX = Integer.parseInt(parts[0]);
+                    int regionZ = Integer.parseInt(parts[1]);
+                    Path file = folder.resolve(regionX + "_" + regionZ + ".zip");
+                    if (Files.isRegularFile(file)) {
+                        XaeroRegionWriter.Region region = XaeroRegionWriter.clearOwned(
+                                XaeroRegionCodec.unzip(Files.readAllBytes(file)), readOwned(ownedFile));
+                        Path temp = folder.resolve(regionX + "_" + regionZ + ".zip.chunksmith");
+                        Files.write(temp, XaeroRegionCodec.zip(region.xaeroBytes));
+                        Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                        if (loaded) {
+                            File handle = file.toFile();
+                            onMainThread(() -> register(regionX, regionZ, handle, layerKey));
+                        }
+                        touched++;
+                    }
+                    Files.deleteIfExists(ownedFile);
+                } catch (NumberFormatException | IOException | ReflectiveOperationException | LinkageError e) {
+                    LOGGER.debug("Chunksmith: could not clear Xaero region {}: {}", name, e.toString());
+                }
+            }
+        } catch (IOException e) {
+            LOGGER.debug("Chunksmith: could not list {}: {}", folder, e.toString());
+        }
+        return touched;
+    }
+
     /** The tile hashes we recorded beside a region file, or null when there is no readable record. */
     private static int[] readOwned(final Path file) {
         try {

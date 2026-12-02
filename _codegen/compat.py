@@ -730,7 +730,9 @@ def forge_new_eventbus(mcver):
 _LOD_CELLS = {
     "Fabric": ((1, 20, 1), (1, 21, 1), (1, 21, 11)),   # + every 26.x (handled below)
     "NeoForge": ((1, 21, 1), (1, 21, 11)),             # + every 26.x
-    "Forge": ((1, 20, 1),),                            # DH ships Forge on 1.20.1; no 26 Forge at all
+    # Forge 1.21.1 / 1.21.11 (5.0.0-alpha.5): no DH build exists there, but Xaero World Map does, and it is a real
+    # renderer to feed. DH/voxy stay compile-time soft deps that are simply never detected at runtime.
+    "Forge": ((1, 20, 1), (1, 21, 1), (1, 21, 11)),    # no 26 Forge at all
 }
 
 
@@ -1337,7 +1339,8 @@ def deprecation_suppression(mcver, loader):
     block-state IdMap that the pre-1.21.11 PalettedContainer ctor demands. Vanilla and Fabric do not
     deprecate them (the identical call compiles warning-free on Fabric/1.20.1), so this is a Forge-only,
     one-method suppression. [version-gates.md, MC 1.20.1 / Forge 47 lint traps]"""
-    return '@SuppressWarnings("deprecation")' if _is_forge_ancient(mcver, loader) else ""
+    # Forge 52 (1.21.1) patches the same fields; the 1.21.11 PalettedContainer no longer takes the IdMap, so it does not.
+    return '@SuppressWarnings("deprecation")' if loader == "Forge" and _parse(mcver) < (1, 21, 11) else ""
 
 
 def removal_suppression(mcver, loader):
@@ -1362,6 +1365,7 @@ def lod_net_era(mcver, loader):
     'neoforge_payload'     NeoForge >= 1.21 -- RegisterPayloadHandlersEvent + PayloadRegistrar on the
                            MOD bus, PacketDistributor.sendToPlayer to send.
     'forge_simplechannel'  Forge 1.20.1 (Forge 47) -- NetworkRegistry.newSimpleChannel + messageBuilder.
+    'forge_channel'        Forge 1.21.1+ (Forge 52+) -- ChannelBuilder.named(..).simpleChannel() + messageBuilder.
     """
     v = _parse(mcver)
     if loader == "Fabric":
@@ -1369,7 +1373,8 @@ def lod_net_era(mcver, loader):
     if loader == "NeoForge":
         return "neoforge_payload"
     if loader == "Forge":
-        return "forge_simplechannel"
+        # Forge 47 (1.20.1) has the old SimpleChannel; Forge 52+ (1.21.1, 1.21.11) rebuilt it around ChannelBuilder.
+        return "forge_simplechannel" if v[:3] < (1, 21, 0) else "forge_channel"
     raise NotImplementedError("lod_net_era: unknown loader %s" % loader)
 
 

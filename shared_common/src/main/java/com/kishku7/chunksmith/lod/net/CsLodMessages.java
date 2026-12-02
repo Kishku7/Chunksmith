@@ -237,7 +237,15 @@ public final class CsLodMessages {
     public record RegionEntry(int regionX, int regionZ, long hash, long sizeBytes) {
     }
 
-    public record RegionIndex(String dimension, List<RegionEntry> regions) {
+    /**
+     * The regions of one dimension. {@code generation} identifies the server's store for it (0 = not sent, an older
+     * server): when it changes, everything a client holds for the dimension is from a store that no longer exists.
+     */
+    public record RegionIndex(String dimension, List<RegionEntry> regions, long generation) {
+
+        public RegionIndex(String dimension, List<RegionEntry> regions) {
+            this(dimension, regions, 0L);
+        }
     }
 
     public static byte[] encode(RegionIndex index) throws IOException {
@@ -252,6 +260,8 @@ public final class CsLodMessages {
                 out.writeLong(entry.hash());
                 out.writeLong(entry.sizeBytes());
             }
+            // Appended after the body: an older client stops reading before it and never sees it.
+            out.writeLong(index.generation());
         }
         return raw.toByteArray();
     }
@@ -269,7 +279,9 @@ public final class CsLodMessages {
         for (int i = 0; i < count; i++) {
             regions.add(new RegionEntry(in.readInt(), in.readInt(), in.readLong(), in.readLong()));
         }
-        return new RegionIndex(dimension, regions);
+        // Absent from an older server's index.
+        long generation = in.available() >= 8 ? in.readLong() : 0L;
+        return new RegionIndex(dimension, regions, generation);
     }
 
     // the periodic sync (v2)
@@ -280,7 +292,33 @@ public final class CsLodMessages {
      * the count (4) + the aggregate (8) = <b>34 bytes</b>. The request that asks for it is <b>22
      * bytes</b>, and neither side opens a region file.
      */
-    public record RegionSummary(String dimension, int count, long aggregate) {
+    public record RegionSummary(String dimension, int count, long aggregate, long generation) {
+
+        public RegionSummary(String dimension, int count, long aggregate) {
+            this(dimension, count, aggregate, 0L);
+        }
+    }
+
+    /**
+     * S2C: the store for {@code dimension} was reset and is now generation {@code generation}. Whatever the client holds
+     * for that dimension (cached regions, the record of what it injected, the map tiles Chunksmith wrote) is from a store
+     * that no longer exists.
+     */
+    public record Invalidate(String dimension, long generation) {
+    }
+
+    public static byte[] encode(Invalidate invalidate) throws IOException {
+        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(raw)) {
+            out.writeByte(CsLodProtocol.S2C_INVALIDATE);
+            out.writeUTF(invalidate.dimension());
+            out.writeLong(invalidate.generation());
+        }
+        return raw.toByteArray();
+    }
+
+    public static Invalidate decodeInvalidate(DataInputStream in) throws IOException {
+        return new Invalidate(in.readUTF(), in.readLong());
     }
 
     /** Creates the request that asks whether anything has changed. 22 bytes for a normal dimension id. */
@@ -300,6 +338,7 @@ public final class CsLodMessages {
             out.writeUTF(summary.dimension());
             out.writeInt(summary.count());
             out.writeLong(summary.aggregate());
+            out.writeLong(summary.generation());
         }
         return raw.toByteArray();
     }
@@ -316,7 +355,9 @@ public final class CsLodMessages {
             throw new IOException("CSLOD summary: region count " + count + " out of range [0, "
                     + CsLodProtocol.MAX_INDEX_REGIONS + "]");
         }
-        return new RegionSummary(dimension, count, in.readLong());
+        long aggregate = in.readLong();
+        long generation = in.available() >= 8 ? in.readLong() : 0L;
+        return new RegionSummary(dimension, count, aggregate, generation);
     }
 
     // simple requests
