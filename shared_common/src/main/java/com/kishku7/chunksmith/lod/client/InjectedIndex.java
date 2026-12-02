@@ -114,13 +114,19 @@ public final class InjectedIndex {
         return (voxy ? "voxy" : "-") + "+" + (dh ? "dh" : "-") + (map ? "+map" : "") + "|v" + storeVersion;
     }
 
+    private static final String DH_FEED_FIX = "|dhfix";
+
     /**
      * The epoch for one dimension. The Nether's map record is told apart from the 5.0.0-alpha.1 one, which skipped a
      * bedrock-roofed Nether and still recorded its regions as injected: without a new epoch they would never be fed.
      */
     public static String epochFor(boolean voxy, boolean dh, boolean map, String dimension, int storeVersion) {
         String epoch = epochFor(voxy, dh, map, storeVersion);
-        return map && "minecraft_the_nether".equals(dimension) ? epoch + "|caves" : epoch;
+        epoch = map && "minecraft_the_nether".equals(dimension) ? epoch + "|caves" : epoch;
+        // DH_FEED_FIX: earlier builds recorded a region as injected even when Distant Horizons had closed under it
+        // or had not started yet, so a record written by them can claim terrain DH never received. A new epoch makes
+        // every upgrader's DH-enabled record be discarded once, on the first join, and the data is fed again.
+        return dh ? epoch + DH_FEED_FIX : epoch;
     }
 
     /** Records that this version of this region has been injected. Call after the region is really in. */

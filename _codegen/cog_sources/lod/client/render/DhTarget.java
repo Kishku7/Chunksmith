@@ -26,6 +26,7 @@ import com.kishku7.chunksmith.lod.CsLodSectionBuilder;
 import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiLevelLoadEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiLevelUnloadEvent;
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiEventParam;
 import com.seibel.distanthorizons.api.objects.DhApiResult;
 import net.minecraft.world.level.ChunkPos;
@@ -139,6 +140,22 @@ public final class DhTarget {
                 }
             }
         });
+        // A level DH has closed is no longer a place to push into. Keeping its wrapper made available() say yes
+        // for a DH that was gone or restarting, and every push into it was lost (the "No DH level provided" holes).
+        // Older DH APIs may lack the event; then we are no worse off than before.
+        try {
+            DhApi.events.bind(DhApiLevelUnloadEvent.class, new DhApiLevelUnloadEvent() {
+                @Override
+                public void onLevelUnload(DhApiEventParam<DhApiLevelUnloadEvent.EventParam> event) {
+                    final Object raw = event.value.levelWrapper.getWrappedMcObject();
+                    if (raw != null) {
+                        WRAPPERS.remove(raw);
+                    }
+                }
+            });
+        } catch (LinkageError | RuntimeException e) {
+            LOGGER.warn("Chunksmith: this Distant Horizons cannot tell us when a level closes ({})", e.toString());
+        }
     }
 
     public static boolean available(Level level) {

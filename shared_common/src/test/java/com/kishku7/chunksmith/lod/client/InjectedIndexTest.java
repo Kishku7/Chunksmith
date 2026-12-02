@@ -207,4 +207,14 @@ public class InjectedIndexTest {
         assertEquals(-34, entries.get(0)[1]);
         assertEquals(V1, entries.get(0)[2]);
     }
+
+    @Test
+    public void aRecordFromBeforeTheDhFeedFixIsNotTrustedByADhPlayer() {
+        String before = InjectedIndex.epochFor(false, true, false, 1);
+        String after = InjectedIndex.epochFor(false, true, false, "minecraft_overworld", 1);
+        org.junit.Assert.assertNotEquals("a DH player must be reset once", before, after);
+        // Players without DH never had the hole, so they keep their record.
+        org.junit.Assert.assertEquals(InjectedIndex.epochFor(true, false, false, 1),
+                InjectedIndex.epochFor(true, false, false, "minecraft_overworld", 1));
+    }
 }

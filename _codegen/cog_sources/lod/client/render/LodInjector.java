@@ -98,6 +98,20 @@ public final class LodInjector {
      */
     private static final InjectedRegions INJECTED = new InjectedRegions();
 
+    /** How many times a region may be handed back to try Distant Horizons again within one session. */
+    private static final int DH_RETRY_LIMIT = 3;
+
+    /**
+     * Regions handed back this session because Distant Horizons did not take them, keyed {@code dimension:x:z}. The
+     * cap exists because a DH that refuses a region for a reason of its own would otherwise have it pushed to
+     * voxy and the map again at every sync, forever.
+     */
+    private static final Map<String, Integer> DH_RETRIES = new ConcurrentHashMap<>();
+
+    private static boolean mayRetryDh(final String dimension, final int x, final int z) {
+        return DH_RETRIES.merge(dimension + ":" + x + ":" + z, 1, Integer::sum) <= DH_RETRY_LIMIT;
+    }
+
     /**
      * The on-disk half of the same question, one per dimension we have injected into this session.
      *
@@ -250,6 +264,7 @@ public final class LodInjector {
 
             // Xaero takes a whole region at once: its file holds one palette across all 1024 tiles.
             List<CsLodChunk> forMap = map ? new ArrayList<>() : null;
+            final AtomicInteger dhMissed = new AtomicInteger();
             try {
                 CsLodRegionStore.forEachChunkInRegion(dir, region.regionX(), region.regionZ(),
                         record -> {
@@ -259,8 +274,12 @@ public final class LodInjector {
                     if (voxy) {
                         voxySections.addAndGet(VoxyTarget.inject(level, record));
                     }
-                    if (dh && DhTarget.inject(level, record)) {
-                        dhChunks.incrementAndGet();
+                    if (dh) {
+                        if (DhTarget.inject(level, record)) {
+                            dhChunks.incrementAndGet();
+                        } else {
+                            dhMissed.incrementAndGet();
+                        }
                     }
                     long done = chunks.incrementAndGet();
                     if (done % 500 == 0) {
@@ -288,6 +307,16 @@ public final class LodInjector {
                     }
                     mapRegions.incrementAndGet();
                 }
+                // Distant Horizons refused some of this region (it closed, or was restarting, under us). Writing it
+                // down as injected would tell every later join that DH has terrain it never got, a hole that
+                // nothing ever repaired. Hand it back instead; the next sync pushes it again.
+                if (dhMissed.get() > 0 && mayRetryDh(dimension, region.regionX(), region.regionZ())) {
+                    INJECTED.release(dimension, region.regionX(), region.regionZ());
+                    forget(index, region);
+                    LOGGER.info("Chunksmith: Distant Horizons did not take {} chunk(s) of region {}.{}; it will be"
+                            + " pushed again at the next sync", dhMissed.get(), region.regionX(), region.regionZ());
+                    continue;
+                }
                 // Recorded per region as it completes, not in one write at the end: a session killed
                 // half way through must not lose the regions it did inject, or claim ones it did not.
                 if (persist) {
@@ -299,6 +328,23 @@ public final class LodInjector {
                 forget(index, region);
                 LOGGER.warn("Chunksmith: failed to read region {}.{}: {}",
                         region.regionX(), region.regionZ(), e.toString());
+            }
+        }
+
+        // Distant Horizons is installed but was not ready, so this pass fed only the others. The session claim made
+        // above would keep DH from ever getting these regions this session; hand them back so the next sync
+        // feeds it once it is up (voxy and the map are fed again, which costs less than a hole).
+        if (dhInstalled && !dh && !DhTarget.isDisabled()) {
+            int owed = 0;
+            for (CsLodMessages.RegionEntry region : fresh) {
+                if (mayRetryDh(dimension, region.regionX(), region.regionZ())) {
+                    INJECTED.release(dimension, region.regionX(), region.regionZ());
+                    owed++;
+                }
+            }
+            if (owed > 0) {
+                LOGGER.info("Chunksmith: Distant Horizons was not ready, so {} region(s) of {} were not given to it;"
+                        + " they will be pushed at the next sync", owed, dimension);
             }
         }
 
@@ -413,6 +459,7 @@ public final class LodInjector {
     /** Forgets what we have injected. Call on disconnect. */
     public static void reset() {
         INJECTED.clear();
+        DH_RETRIES.clear();
         // The files are deliberately left alone: they are the record the next join reads.
         PERSISTED.clear();
     }

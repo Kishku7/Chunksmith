@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Fixed: holes in Distant Horizons terrain after a disconnect or a join where DH was still starting. Leaving the server while a region was being
+  pushed sent the rest of it into a Distant Horizons level that had already closed, and the region was still recorded as injected, so every later join
+  skipped it. A join before DH was ready fed only the other renderers and kept DH from being fed for the rest of the session. A region DH did not
+  take is now handed back and pushed again at the next sync (at most three times per session), a closed DH level is no longer treated as ready, and
+  DH is fed once it is up. Everyone with DH installed is reset once on the first join after updating, so holes an earlier build left are repaired
+  automatically; nothing to run. Without DH nothing is reset.
 - New: `/cs inhabited <ticks|off>` sets how long chunks must have been inhabited to survive a `/cs trim` (only chunks inhabited at most that many ticks
   are deleted). The wiki already described this command; it did not exist, `inhabited` was only a trailing argument of `/cs trim`
   (mod_support #55). `/cs trim ... <inside|outside> <ticks>` still works and wins over the setting. The setting lasts until `off` or a restart.
