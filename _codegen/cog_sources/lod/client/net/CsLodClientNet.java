@@ -855,6 +855,13 @@ public final class CsLodClientNet {
         return named.isEmpty() ? host : named;
     }
 
+    /**
+     * One discard at a time. The sync poll, the index handler, a reset notice and the hello can all notice the same stale
+     * cache at once; run side by side they each deleted it, and the later pass could remove what the earlier one had
+     * already started fetching again. Under this lock the later caller looks again and finds nothing left to do.
+     */
+    private static final Object DISCARD_LOCK = new Object();
+
     /** Whether {@link #checkGeneration} would discard the cache for this dimension. Touches nothing. */
     private static boolean generationMismatch(final String dimension, final long generation, final boolean force) {
         if (generation == 0L) {
@@ -865,11 +872,13 @@ public final class CsLodClientNet {
             return false;
         }
         long known = CsLodStoreGeneration.recorded(dir);
-        if (force) {
-            return true;
-        }
+        // Already adopted: a reset notice that arrives after the sync or index acted on the same new generation
+        // must not discard what has since been fetched from it.
         if (known == generation) {
             return false;
+        }
+        if (force) {
+            return true;
         }
         return known != 0L || (Files.isDirectory(dir) && CsLodStoreGeneration.hasRegions(dir));
     }
@@ -884,6 +893,12 @@ public final class CsLodClientNet {
      * @param force true when the server said so outright ({@code S2C_INVALIDATE}), whatever we recorded
      */
     private static boolean checkGeneration(final String dimension, final long generation, final boolean force) {
+        synchronized (DISCARD_LOCK) {
+            return checkGenerationLocked(dimension, generation, force);
+        }
+    }
+
+    private static boolean checkGenerationLocked(final String dimension, final long generation, final boolean force) {
         if (generation == 0L) {
             return false;   // an older server: it never sends one
         }
@@ -941,8 +956,10 @@ public final class CsLodClientNet {
                     if (dir == null || serverHas.contains(name) || !Files.isDirectory(dir)) {
                         continue;
                     }
-                    if (CsLodStoreGeneration.hasRegions(dir) || Files.exists(dir.resolve(".injected"))) {
-                        discard(name, dir, "the server no longer has an LOD store for " + name);
+                    synchronized (DISCARD_LOCK) {
+                        if (CsLodStoreGeneration.hasRegions(dir) || Files.exists(dir.resolve(".injected"))) {
+                            discard(name, dir, "the server no longer has an LOD store for " + name);
+                        }
                     }
                 }
             } catch (IOException e) {

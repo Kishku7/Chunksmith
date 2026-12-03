@@ -2,8 +2,9 @@
 
 ## [Unreleased]
 
-_Build 5.0.0-alpha.6 (2026-12-02): everything below is in it. alpha.5 was only ever on Zion 2 and one client._
+_Build 5.0.0-alpha.7 (2026-12-03): everything below is in it._
 
+- Fixed: a client could discard a stale LOD cache twice at the same moment, when the sync poll and the region index noticed it together. The later pass could delete files the earlier one had already started fetching again. Only one discard runs at a time now.
 - New: the server now tells clients when its LOD store is not the one they cached. Every dimension's store carries a generation id, sent with every index and sync summary; a client whose cache came from a different generation discards that dimension (cached regions, the record of what it gave the renderer, and the map tiles Chunksmith wrote, leaving everything you explored) and fetches it again, and says so in the log. A cache an older build made has no recorded generation and is discarded once. Before this a client could only guess from per-region hashes, so a wiped and regenerated Nether left clients holding the old one. Distant Horizons cannot be emptied from outside, so it keeps its copy until the new store replaces it chunk by chunk.
 - New: `/cs lod reset` (the dimension you are in) and `/cs lod reset all` clear the server's LOD store, give it a new generation and push the reset to every connected client at once. A server also resets a dimension's store by itself at startup when the world data it describes is gone (a deleted Nether folder), and deleting the store folder is a reset too. Works on the mod and on the Paper plugin; an older client ignores the message and picks the change up from the next sync.
 - New: the multiplayer LOD client now runs on Forge 1.21.1 and 1.21.11, so a Forge player on a Chunksmith server gets the far terrain on Xaero's World Map and the server can serve it. There is no Distant Horizons or Voxy build for Forge on those versions, so the map is the only renderer there. This needed a channel built on Forge's newer network API.
