@@ -15,8 +15,8 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
- * The world-enter progress screen: a filling bar, a live ETA, and a button that hands the world back
- * to the player.
+ * The world-enter screen: first a countdown to the pregen, then a filling bar and a live ETA, with
+ * buttons that hand the world back to the player.
  *
  * <p>This is the first {@link Screen} in Chunksmith, so two vanilla behaviours are worth spelling out
  * rather than leaving as bare overrides -- both of them break the feature silently if omitted:
@@ -28,14 +28,14 @@ import net.minecraft.network.chat.Component;
  *       started. There is no error to read in that state, which is what makes it dangerous.
  *   <li><b>Every exit releases the world.</b> Closing the screen while the world is still frozen
  *       would leave the player standing in a world that does not tick, with no UI left to fix it
- *       and nothing on screen explaining why. So Escape is allowed -- but {@link #onClose()} routes
- *       through the same {@code release()} the button uses. There is exactly one way out, and it is
- *       the safe one.
+ *       and nothing on screen explaining why. So Escape is allowed -- but {@link #onClose()} always
+ *       releases: during the countdown it cancels, and during the run it does what "Enter World Now"
+ *       does.
  * </ul>
  *
- * <p>Releasing does NOT stop generation, and the button says so. The remaining work carries on in
- * the background and yields to the player from then on, because release() hands the throttle's
- * player-reserve back at the same time.
+ * <p>"Enter World Now" does NOT stop generation, and the screen says so. The remaining work carries on
+ * in the background and yields to the player from then on, because release() hands the throttle's
+ * player-reserve back at the same time. "Cancel Pregen" is the one that stops it.
  *
  * <p><b>Version drift.</b> 26.1 replaced the Screen render entry point and renamed the centred-text
  * call with it. Those two seams are generated; everything else here -- fill, Button.builder,
@@ -57,17 +57,42 @@ public final class WorldEnterScreen extends Screen {
     // able to read anything into -- see the backdrop comment in the render method.
     private static final int COLOR_BACKDROP = 0xFF101010;
 
+    /** Which set of buttons is up, so they are rebuilt when the countdown ends. */
+    private boolean countingDown;
+
     public WorldEnterScreen() {
         super(Component.literal("Preparing your world"));
     }
 
     @Override
     protected void init() {
-        addRenderableWidget(Button.builder(
-                        Component.literal("Enter World Now"),
-                        button -> onClose())
-                .bounds((this.width - 200) / 2, barTop() + 58, 200, 20)
-                .build());
+        countingDown = WorldEnterPregen.isCountingDown();
+        int left = this.width / 2 - 154;
+        int right = this.width / 2 + 4;
+        int y = barTop() + 58;
+        if (countingDown) {
+            addRenderableWidget(Button.builder(Component.literal("Start Now"),
+                    button -> WorldEnterPregen.startNow()).bounds(left, y, 150, 20).build());
+        } else {
+            addRenderableWidget(Button.builder(Component.literal("Enter World Now"),
+                    button -> onClose()).bounds(left, y, 150, 20).build());
+        }
+        addRenderableWidget(Button.builder(Component.literal("Cancel Pregen"),
+                button -> cancel()).bounds(right, y, 150, 20).build());
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        WorldEnterPregen.tickCountdown();
+        if (countingDown != WorldEnterPregen.isCountingDown()) {
+            rebuildWidgets();
+        }
+    }
+
+    private void cancel() {
+        WorldEnterPregen.cancel();
+        super.onClose();
     }
 
     /**
@@ -81,7 +106,11 @@ public final class WorldEnterScreen extends Screen {
 
     @Override
     public void onClose() {
-        WorldEnterPregen.release();
+        if (WorldEnterPregen.isCountingDown()) {
+            WorldEnterPregen.cancel();
+        } else {
+            WorldEnterPregen.release();
+        }
         super.onClose();
     }
 
@@ -133,6 +162,16 @@ public final class WorldEnterScreen extends Screen {
         //[[[end]]]
 
         centered(graphics, this.title, centerX, top - 46, COLOR_TEXT);
+        if (countingDown) {
+            int seconds = WorldEnterPregen.countdownSeconds();
+            centered(graphics,
+                    Component.literal("Pregen starting in: " + seconds + (seconds == 1 ? " second" : " seconds")),
+                    centerX, top, COLOR_TEXT);
+            centered(graphics,
+                    Component.literal("Cancel skips it for now. It is offered again the next time you load this world."),
+                    centerX, top + 84, COLOR_DIM);
+            return;
+        }
         centered(graphics,
                 Component.literal(WorldEnterPregen.headline()),
                 centerX, top - 32, COLOR_DIM);

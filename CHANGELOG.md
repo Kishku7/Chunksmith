@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
-_Build 5.0.0-alpha.8 (2026-12-03): everything below is in it._
+_Build 5.0.0-alpha.9 (2026-12-03): everything below is in it._
+
+- Added: the single-player world-enter pregen now waits 30 seconds before it starts ("Pregen starting in: 30 seconds"), with **Start Now** and
+  **Cancel Pregen** buttons. **Cancel Pregen** is also on the progress screen, next to **Enter World Now**; it stops the run, where **Enter World Now**
+  leaves it going in the background. Cancelling skips it for that load only: it is offered again the next time the world is loaded. Pressing Escape
+  cancels during the countdown and enters the world during the run.
 
 - Fixed: a server's LOD store reset while a player was away could leave the old terrain on their Xaero World Map. The client dropped its cache at the
   join, but World Map had not finished opening the world, so no tiles were removed and nothing tried again. The removal now waits until World Map is

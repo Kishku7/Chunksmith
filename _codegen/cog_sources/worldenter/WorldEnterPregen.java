@@ -71,7 +71,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>The shape, from mod_support #20: enter the world, freeze it, pregenerate out
  * to a radius behind a progress screen, then play -- or press the button and play
- * immediately while it keeps working behind you.
+ * immediately while it keeps working behind you. The run starts after a countdown
+ * ({@link WorldEnterCountdown}), and can be cancelled during it or afterwards.
  *
  * <p><b>Freezing does not stop generation.</b> That is the fact the whole feature
  * rests on, and it was measured rather than assumed: with the tick frozen and
@@ -113,6 +114,7 @@ public final class WorldEnterPregen {
     /** The most ticks of drift undone for any one player this run; reported once at release. */
     private static volatile int restDrift;
     private static final PregenEta ETA = new PregenEta();
+    private static final WorldEnterCountdown COUNTDOWN = new WorldEnterCountdown();
 
     private static volatile MinecraftServer server;
     private static volatile String worldKey;
@@ -261,10 +263,59 @@ public final class WorldEnterPregen {
         raiseThrottleForAnEmptyWorld(config);
         freeze(mcServer, true);
 
-        if (!startCurrentTask(config)) {
-            LOGGER.warn("Chunksmith: the world-enter pregen could not start a task; releasing the"
-                    + " world and restoring settings.");
-            release();
+        COUNTDOWN.arm();
+        LOGGER.info("Chunksmith: world-enter pregen starts in {} seconds unless it is cancelled.",
+                WorldEnterCountdown.SECONDS);
+    }
+
+    /** Called every client tick while the screen is up: starts the run once the countdown has run out. */
+    public static void tickCountdown() {
+        if (ACTIVE.get() && COUNTDOWN.claimIfDue(System.currentTimeMillis())) {
+            beginRun();
+        }
+    }
+
+    /** The "Start Now" button. */
+    public static void startNow() {
+        if (ACTIVE.get() && COUNTDOWN.claim()) {
+            beginRun();
+        }
+    }
+
+    private static void beginRun() {
+        MinecraftServer mcServer = server;
+        if (mcServer == null) {
+            return;
+        }
+        mcServer.execute(() -> {
+            // Cancelled between the countdown ending and this reaching the server thread.
+            if (!ACTIVE.get() || server != mcServer) {
+                return;
+            }
+            if (!startCurrentTask(ChunksmithProvider.get().getConfig())) {
+                LOGGER.warn("Chunksmith: the world-enter pregen could not start a task; releasing the"
+                        + " world and restoring settings.");
+                release();
+            }
+        });
+    }
+
+    /**
+     * The "Cancel Pregen" button: stop (or never start) the run and hand the world back. Nothing is recorded as
+     * done, so the countdown is offered again the next time this world is loaded.
+     */
+    public static void cancel() {
+        MinecraftServer mcServer = server;
+        if (mcServer == null || !ACTIVE.get()) {
+            return;
+        }
+        boolean neverStarted = COUNTDOWN.claim();
+        String running = worldKey;
+        pending = List.of();
+        unlock("Chunksmith: world-enter pregen cancelled; the world is released and nothing is generating"
+                + " for it. It will be offered again the next time this world is loaded.");
+        if (!neverStarted) {
+            mcServer.execute(() -> ChunksmithProvider.get().getApi().cancelTask(running));
         }
     }
 
@@ -309,6 +360,12 @@ public final class WorldEnterPregen {
      * applies, so it yields to them from here on.
      */
     public static void release() {
+        unlock("Chunksmith: world released. Any remaining pre-generation continues in the"
+                + " background and now yields to you.");
+    }
+
+    /** Gives back everything the freeze borrowed and lets the player into the world. */
+    private static void unlock(String message) {
         MinecraftServer mcServer = server;
         if (mcServer == null || !ACTIVE.get()) {
             return;
@@ -323,9 +380,9 @@ public final class WorldEnterPregen {
         });
         restoreFrom(mcServer, WorldEnterState.read(worldDir(mcServer)).orElse(null));
         WorldEnterState.clear(worldDir(mcServer));
+        COUNTDOWN.claim();
         ACTIVE.set(false);
-        LOGGER.info("Chunksmith: world released. Any remaining pre-generation continues in the"
-                + " background and now yields to you.");
+        LOGGER.info(message);
     }
 
     /**
@@ -581,6 +638,14 @@ public final class WorldEnterPregen {
 
     public static boolean isFrozen() {
         return frozenByUs;
+    }
+
+    public static boolean isCountingDown() {
+        return COUNTDOWN.counting();
+    }
+
+    public static int countdownSeconds() {
+        return COUNTDOWN.secondsLeft(System.currentTimeMillis());
     }
 
     public static long chunksTotal() {
