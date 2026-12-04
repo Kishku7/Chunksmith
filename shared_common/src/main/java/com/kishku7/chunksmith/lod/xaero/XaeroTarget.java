@@ -33,6 +33,8 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -121,6 +123,10 @@ public final class XaeroTarget {
                                  final List<CsLodChunk> chunks) {
         if (!supportsDimension(dimension)) {
             return Outcome.UNCHANGED;
+        }
+        // Old tiles of this dimension are still waiting to be removed: anything drawn now would go with them.
+        if (PURGES.pending(dimension)) {
+            return Outcome.NOT_READY;
         }
         // A bedrock-roofed Nether is shown by World Map through cave layers, so it gets one file per layer.
         boolean caves = "minecraft_the_nether".equals(dimension) && XaeroTileBuilder.isRoofed(chunks);
@@ -223,27 +229,73 @@ public final class XaeroTarget {
         }
     }
 
+    /** How long World Map must stay ready on one world before tiles are removed: it re-opens it shortly after a join. */
+    private static final long PURGE_SETTLE_MILLIS = 5000L;
+    private static final long PURGE_TIMEOUT_MILLIS = 600_000L;
+    private static final long PURGE_POLL_MILLIS = 500L;
+
+    private static final XaeroPurgeQueue PURGES = new XaeroPurgeQueue(new XaeroPurgeQueue.MapState() {
+        @Override
+        public String readyKey() {
+            return openWorld();
+        }
+
+        @Override
+        public int purge(final String dimension) {
+            return XaeroTarget.purge(dimension);
+        }
+    }, PURGE_SETTLE_MILLIS, PURGE_TIMEOUT_MILLIS, PURGE_POLL_MILLIS);
+
     /**
      * Removes the map tiles Chunksmith wrote for a dimension, leaving everything the player explored. Called when the
-     * server says its LOD store was reset: those tiles describe terrain that no longer exists. Returns the number of
-     * region files touched.
+     * server says its LOD store was reset: those tiles describe terrain that no longer exists. World Map may still be
+     * opening the world at that moment, so this waits for it; see {@link XaeroPurgeQueue}.
+     *
+     * @param dimension   the CSLOD dimension directory name
+     * @param cacheDir    that dimension's cache folder
+     * @param sameSession false once the player has left the server
+     * @param done        told how many region files were touched
      */
-    public static int purge(final String dimension) {
-        if (!supportsDimension(dimension)) {
-            return 0;
+    public static void purgeWhenReady(final String dimension, final Path cacheDir, final BooleanSupplier sameSession,
+                                      final IntConsumer done) {
+        PURGES.request(dimension, cacheDir, sameSession, done);
+    }
+
+    /** Whether a removal asked for in an earlier session never got to run. */
+    public static boolean purgeOwed(final Path cacheDir) {
+        return XaeroPurgeQueue.owed(cacheDir);
+    }
+
+    private static String openWorld() {
+        try {
+            if (session() == null) {
+                return null;
+            }
+            Object processor = processor();
+            return ready(processor) ? call(processor, "getCurrentWorldId") + "|" + call(processor, "getCurrentMWId") : null;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            noteBroken(e);
+            return null;
         }
+    }
+
+    /** Returns the number of region files touched, or -1 when World Map could not take the removal. */
+    private static int purge(final String dimension) {
         try {
             Object processor = processor();
+            if (!ready(processor)) {
+                return -1;
+            }
             Object saveLoad = call(processor, "getMapSaveLoad");
             String worldId = (String) call(processor, "getCurrentWorldId");
             String mwId = (String) call(processor, "getCurrentMWId");
             if (saveLoad == null || worldId == null || mwId == null) {
-                return 0;
+                return -1;
             }
             Path folder = (Path) saveLoad.getClass().getMethod("getMWSubFolder", String.class, String.class, String.class)
                     .invoke(saveLoad, worldId, folderName(dimension), mwId);
             if (folder == null) {
-                return 0;
+                return -1;
             }
             // Only the dimension World Map has loaded needs telling; any other is not in its memory.
             String current = ready(processor) ? (String) call(processor, "getCurrentDimId") : null;
@@ -255,7 +307,7 @@ public final class XaeroTarget {
             return touched;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             LOGGER.debug("Chunksmith: could not clear Xaero tiles for {}: {}", dimension, e.toString());
-            return 0;
+            return -1;
         }
     }
 

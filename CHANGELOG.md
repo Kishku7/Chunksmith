@@ -2,7 +2,11 @@
 
 ## [Unreleased]
 
-_Build 5.0.0-alpha.7 (2026-12-03): everything below is in it._
+_Build 5.0.0-alpha.8 (2026-12-03): everything below is in it._
+
+- Fixed: a server's LOD store reset while a player was away could leave the old terrain on their Xaero World Map. The client dropped its cache at the
+  join, but World Map had not finished opening the world, so no tiles were removed and nothing tried again. The removal now waits until World Map is
+  ready (and holds new tiles of that dimension back until it has run); if the player leaves first, it runs on their next join.
 
 - Fixed: a client could discard a stale LOD cache twice at the same moment, when the sync poll and the region index noticed it together. The later pass could delete files the earlier one had already started fetching again. Only one discard runs at a time now.
 - New: the server now tells clients when its LOD store is not the one they cached. Every dimension's store carries a generation id, sent with every index and sync summary; a client whose cache came from a different generation discards that dimension (cached regions, the record of what it gave the renderer, and the map tiles Chunksmith wrote, leaving everything you explored) and fetches it again, and says so in the log. A cache an older build made has no recorded generation and is discarded once. Before this a client could only guess from per-region hashes, so a wiped and regenerated Nether left clients holding the old one. Distant Horizons cannot be emptied from outside, so it keeps its copy until the new store replaces it chunk by chunk.

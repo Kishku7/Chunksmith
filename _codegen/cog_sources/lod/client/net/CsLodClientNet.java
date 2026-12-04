@@ -729,6 +729,7 @@ public final class CsLodClientNet {
         String offered = hello.worldId() == null ? "" : hello.worldId();
         worldId = CsLodWorldId.isValid(offered) ? offered : "";
         serverDimensions = hello.dimensions();
+        resumeMapPurges();
         if ((hello.capabilities() & CsLodProtocol.CAP_STORE_GENERATION) != 0) {
             discardAbsent(serverDimensions);
         }
@@ -932,10 +933,39 @@ public final class CsLodClientNet {
         downloader = null;
         lastIndex = List.of();
         long removed = deleteTree(dir);
-        int tiles = Renderers.hasMap() ? XaeroTarget.purge(dimension) : 0;
-        LOGGER.info("Chunksmith: {}, so I discarded {} cached file(s), the record of what I gave the renderer and {} Xaero region"
-                        + " file(s). Distant Horizons keeps its own copy: chunks the store re-sends replace it.",
-                why, Math.max(removed, 0L), tiles);
+        LOGGER.info("Chunksmith: {}, so I discarded {} cached file(s) and the record of what I gave the renderer."
+                        + " Distant Horizons keeps its own copy: chunks the store re-sends replace it.",
+                why, Math.max(removed, 0L));
+        if (Renderers.hasMap()) {
+            purgeMap(dimension, dir);
+        }
+    }
+
+    /** Removes the map tiles we drew for a dimension, once World Map is ready to take it. */
+    private static void purgeMap(final String dimension, final Path dir) {
+        Object connection = Minecraft.getInstance().getConnection();
+        XaeroTarget.purgeWhenReady(dimension, dir, () -> Minecraft.getInstance().getConnection() == connection,
+                tiles -> LOGGER.info("Chunksmith: cleared {} Xaero region file(s) I had drawn for {} from the old store.",
+                        tiles, dimension));
+    }
+
+    /** Finishes map removals an earlier session asked for but left before World Map could take them. */
+    private static void resumeMapPurges() {
+        Path root = storeRoot();
+        if (!Renderers.hasMap() || !Files.isDirectory(root)) {
+            return;
+        }
+        try (var children = Files.newDirectoryStream(root)) {
+            for (Path child : children) {
+                String name = child.getFileName().toString();
+                Path dir = CsLodStore.dimensionDir(root, name);
+                if (dir != null && XaeroTarget.purgeOwed(dir)) {
+                    purgeMap(name, dir);
+                }
+            }
+        } catch (IOException e) {
+            LOGGER.debug("Chunksmith: could not look for unfinished map removals: {}", e.toString());
+        }
     }
 
     /**
