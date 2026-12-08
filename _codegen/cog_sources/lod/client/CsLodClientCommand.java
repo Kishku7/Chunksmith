@@ -21,7 +21,8 @@
 
 package com.kishku7.chunksmith.lod.client;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 
@@ -98,10 +99,10 @@ public final class CsLodClientCommand {
         xaero.then(LiteralArgumentBuilder.<S>literal("map").executes(context -> {
             reply.line(context.getSource(), "[chunksmith] " + XaeroTarget.openMap(0.0));
             return 1;
-        }).then(RequiredArgumentBuilder.<S, String>argument("zoom", StringArgumentType.word()).executes(context -> {
+        }).then(RequiredArgumentBuilder.<S, String>argument("zoom", wordArgument()).executes(context -> {
             double zoom;
             try {
-                zoom = Double.parseDouble(StringArgumentType.getString(context, "zoom"));
+                zoom = Double.parseDouble(textOf(context, "zoom"));
             } catch (NumberFormatException e) {
                 reply.line(context.getSource(), "[chunksmith] zoom must be a number, e.g. 0.1 to see thousands of blocks");
                 return 0;
@@ -154,36 +155,77 @@ public final class CsLodClientCommand {
         });
 
         RequiredArgumentBuilder<S, String> named =
-                RequiredArgumentBuilder.argument("name", StringArgumentType.word());
-        named.suggests((context, builder) -> {
-            for (String option : CsLodClientSettings.names()) {
-                builder.suggest(option);
-            }
-            return builder.buildFuture();
-        });
-        named.executes(context -> show(context.getSource(), reply,
-                StringArgumentType.getString(context, "name")));
-
-        RequiredArgumentBuilder<S, String> valued =
-                RequiredArgumentBuilder.argument("value", StringArgumentType.word());
-        valued.suggests((context, builder) -> {
-            // Completions come from the setting, so they cannot drift from it.
-            var found = CsLodClientSettings.find(StringArgumentType.getString(context, "name"));
-            if (found.isPresent()) {
-                for (String option : found.get().kind().completions()) {
+                RequiredArgumentBuilder.argument("name", wordArgument());
+        if (!FIXED_SETTING_NODES) {
+            named.suggests((context, builder) -> {
+                for (String option : CsLodClientSettings.names()) {
                     builder.suggest(option);
                 }
-            }
-            return builder.buildFuture();
-        });
+                return builder.buildFuture();
+            });
+        }
+        named.executes(context -> show(context.getSource(), reply,
+                textOf(context, "name")));
+
+        RequiredArgumentBuilder<S, String> valued =
+                RequiredArgumentBuilder.argument("value", wordArgument());
+        if (!FIXED_SETTING_NODES) {
+            valued.suggests((context, builder) -> {
+                // Completions come from the setting, so they cannot drift from it.
+                var found = CsLodClientSettings.find(textOf(context, "name"));
+                if (found.isPresent()) {
+                    for (String option : found.get().kind().completions()) {
+                        builder.suggest(option);
+                    }
+                }
+                return builder.buildFuture();
+            });
+        }
         valued.executes(context -> write(context.getSource(), reply,
-                StringArgumentType.getString(context, "name"),
-                StringArgumentType.getString(context, "value")));
+                textOf(context, "name"),
+                textOf(context, "value")));
 
         named.then(valued);
         set.then(named);
+        if (FIXED_SETTING_NODES) {
+            addSettingNodes(set, reply);
+        }
         return set;
     }
+
+    /** Names and completions as literal nodes, which complete without a suggestion provider. */
+    private static <S> void addSettingNodes(final LiteralArgumentBuilder<S> set, final Reply<S> reply) {
+        for (CsLodClientSettings.Setting setting : CsLodClientSettings.all()) {
+            String name = setting.name();
+            LiteralArgumentBuilder<S> node = LiteralArgumentBuilder.literal(name);
+            node.executes(context -> show(context.getSource(), reply, name));
+            for (String option : setting.kind().completions()) {
+                node.then(LiteralArgumentBuilder.<S>literal(option)
+                        .executes(context -> write(context.getSource(), reply, name, option)));
+            }
+            node.then(RequiredArgumentBuilder.<S, String>argument("value", wordArgument())
+                    .executes(context -> write(context.getSource(), reply, name, textOf(context, "value"))));
+            set.then(node);
+        }
+    }
+
+    // NeoForge 26.4 puts client commands into the same serialisable tree as server commands: raw
+    // Brigadier argument types and lambda suggestion providers crash the client on world join.
+    //[[[cog
+    // import cog, compat
+    // strict = compat.command_args_wrapped(mcver) and loader.lower() != "fabric"
+    // arg = "net.minecraft.commands.arguments.StringArgument" if strict else "com.mojang.brigadier.arguments.StringArgumentType"
+    // cog.outl("private static final boolean FIXED_SETTING_NODES = %s;" % ("true" if strict else "false"))
+    // cog.outl("")
+    // cog.outl("private static ArgumentType<String> wordArgument() {")
+    // cog.outl("    return %s.word();" % arg)
+    // cog.outl("}")
+    // cog.outl("")
+    // cog.outl("private static String textOf(final CommandContext<?> context, final String name) {")
+    // cog.outl("    return %s.getString(context, name);" % arg)
+    // cog.outl("}")
+    //]]]
+    //[[[end]]]
 
     private static <S> int show(final S source, final Reply<S> reply, final String name) {
         var found = CsLodClientSettings.find(name);
