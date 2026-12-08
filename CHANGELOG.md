@@ -2,7 +2,14 @@
 
 ## [Unreleased]
 
-_Build 5.0.0-alpha.9 (2026-12-03): everything below is in it._
+## [5.0.0] - 2026-12-08
+
+First release of the 5.x line, for Fabric, Forge, NeoForge and Paper. Highlights: the server's LOD terrain fills Xaero's World Map
+(including a roofed Nether), the LOD client on Forge 1.21.1 and 1.21.11, `/cs lod reset`, a countdown with Cancel before the
+world-enter pregen, Distant Horizons hole fixes, and Minecraft 26.4 on Fabric and NeoForge. Details below.
+
+Not rebuilt for 5.0 (they stay on 4.9.0): Minecraft 1.20.4, 1.20.6, 1.21.4, 1.21.5, 1.21.8 and 1.21.10.
+
 
 - Added: the single-player world-enter pregen now waits 30 seconds before it starts ("Pregen starting in: 30 seconds"), with **Start Now** and
   **Cancel Pregen** buttons. **Cancel Pregen** is also on the progress screen, next to **Enter World Now**; it stops the run, where **Enter World Now**

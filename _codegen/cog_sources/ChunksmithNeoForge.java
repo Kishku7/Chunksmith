@@ -73,9 +73,17 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+//[[[cog
+// import cog, compat
+// pkg = compat.command_argument_package(mcver)
+// cog.outl("import static %s.IntegerArgument%s.integer;" % (pkg, compat.command_argument_suffix(mcver)))
+// cog.outl("import static %s.StringArgument%s.string;" % (pkg, compat.command_argument_suffix(mcver)))
+// cog.outl("import static %s.StringArgument%s.word;" % (pkg, compat.command_argument_suffix(mcver)))
+//]]]
 import static com.mojang.brigadier.arguments.IntegerArgumentType.integer;
 import static com.mojang.brigadier.arguments.StringArgumentType.string;
 import static com.mojang.brigadier.arguments.StringArgumentType.word;
+//[[[end]]]
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 import static net.minecraft.commands.arguments.DimensionArgument.dimension;
@@ -164,7 +172,7 @@ public class ChunksmithNeoForge {
         event.getDispatcher().register(buildCommand(CommandLiteral.CY));
         //[[[cog
         // import cog, compat
-        // if compat.has_lod(mcver, loader):
+        // if compat.has_lod(mcver, loader) and not compat.command_args_wrapped(mcver):
         //     cog.outl('// Legacy compat: /cslod exists on a 4.x server ONLY to tell a 3.x client why its LOD')
         //     cog.outl('// commands are gone. requires() hides it from everyone else, so on a 4.x client the')
         //     cog.outl('// name is genuinely absent rather than present-and-scolding.')
@@ -175,26 +183,52 @@ public class ChunksmithNeoForge {
         //[[[end]]]
     }
 
+    // 26.4 only accepts a PermissionProviderCheck in requires(), so there the root rule moves into the
+    // executor (rootDenied) and the /cs border node is always shown. Mirrors ChunksmithFabric.
+    private static boolean canUseRoot(CommandSourceStack serverCommandSource) {
+        MinecraftServer server = serverCommandSource.getServer();
+        //noinspection ConstantValue
+        if (server != null && server.isSingleplayer()) {
+            return true;
+        }
+        //[[[cog
+        // import cog, compat
+        // # CommandSourceStack permission gate (singular hasPermission, NOT the plural
+        // # ServerPlayer method -- so it cannot reuse compat.gamemaster_permission_check).
+        // if compat.needs_permissions_import(mcver):
+        //     cog.outl("return serverCommandSource.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);")
+        // else:
+        //     cog.outl("return serverCommandSource.hasPermission(2);")
+        //]]]
+        //[[[end]]]
+    }
+
+    //[[[cog
+    // import cog, compat
+    // wrapped = compat.command_args_wrapped(mcver)
+    // always = "return net.minecraft.server.permissions.PermissionProviderCheck.ALWAYS_PASS.<CommandSourceStack>cast();"
+    // cog.outl("    private static java.util.function.Predicate<CommandSourceStack> rootGate() {")
+    // cog.outl("        " + (always if wrapped else "return ChunksmithNeoForge::canUseRoot;"))
+    // cog.outl("    }")
+    // cog.outl("")
+    // cog.outl("    private java.util.function.Predicate<CommandSourceStack> borderGate() {")
+    // cog.outl("        " + (always if wrapped else "return source -> chunky != null && chunky.getCommands().containsKey(CommandLiteral.BORDER);"))
+    // cog.outl("    }")
+    // cog.outl("")
+    // cog.outl("    private static boolean rootDenied(CommandSourceStack source) {")
+    // cog.outl("        " + ("return !canUseRoot(source);" if wrapped else "return false;"))
+    // cog.outl("    }")
+    //]]]
+    //[[[end]]]
+
     private LiteralArgumentBuilder<CommandSourceStack> buildCommand(String root) {
         LiteralArgumentBuilder<CommandSourceStack> command = literal(root)
-                .requires(serverCommandSource -> {
-                    MinecraftServer server = serverCommandSource.getServer();
-                    //noinspection ConstantValue
-                    if (server != null && server.isSingleplayer()) {
-                        return true;
-                    }
-                    //[[[cog
-                    // import cog, compat
-                    // # CommandSourceStack permission gate (singular hasPermission, NOT the plural
-                    // # ServerPlayer method -- so it cannot reuse compat.gamemaster_permission_check).
-                    // if compat.needs_permissions_import(mcver):
-                    //     cog.outl("return serverCommandSource.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);")
-                    // else:
-                    //     cog.outl("return serverCommandSource.hasPermission(2);")
-                    //]]]
-                    //[[[end]]]
-                })
+                .requires(rootGate())
                 .executes(context -> {
+                    if (rootDenied(context.getSource())) {
+                        context.getSource().sendFailure(net.minecraft.network.chat.Component.literal("You do not have permission to use this command."));
+                        return 0;
+                    }
                     Sender sender;
                     if (context.getSource().getEntity() instanceof final ServerPlayer player) {
                         sender = new NeoForgePlayer(player);
@@ -275,7 +309,7 @@ public class ChunksmithNeoForge {
         registerArguments(command, literal(CommandLiteral.WORLD),
                 argument(CommandLiteral.WORLD, dimension()));
         LiteralArgumentBuilder<CommandSourceStack> borderCommand = literal(CommandLiteral.BORDER)
-                .requires(serverCommandSource -> chunky != null && chunky.getCommands().containsKey(CommandLiteral.BORDER))
+                .requires(borderGate())
                 .executes(command.getCommand());
         registerArguments(borderCommand, literal(CommandLiteral.ADD),
                 argument(CommandLiteral.WORLD, dimension()),

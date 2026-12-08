@@ -1,5 +1,5 @@
 plugins {
-    id("org.relativitymc.neo-loom") version "1.16.0-alpha.4"
+    id("org.relativitymc.neo-loom") version "1.19.4"
     id("java-library")
     id("maven-publish")
     id("com.gradleup.shadow") version "9.4.0"
