@@ -31,6 +31,9 @@ hunt for.
 already has -- it does not regenerate them, and it skips everything already done. Pregenerate today,
 install a renderer next month, lose nothing.
 
+**Leave a dimension out (5.1.0).** `/cs set lodExcludedDimensions the_end` stops LOD data being built
+for that dimension, from pregens and from exploring.
+
 **Multiplayer LOD, with no companion mod.** Players joining your server download the pregenerated LOD
 data and see the whole world at distance without ever having walked it. The same jar is both halves --
 server and client. The Paper/Spigot plugin serves it too, so a modded client against a plugin server

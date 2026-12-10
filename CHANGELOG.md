@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [5.1.0] - unreleased
+## [5.1.0] - 2026-12-10
 
 - Added: `lodExcludedDimensions` (`lod-excluded-dimensions` in `config.yml` on Bukkit/Paper) lists dimensions Chunksmith builds no LOD
   data for, from pregens or explored chunks. For example `/cs set lodExcludedDimensions the_end`, or `"nether,end"` in quotes for a list
