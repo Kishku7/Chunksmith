@@ -253,6 +253,12 @@ public final class BukkitConfig implements Config {
     }
 
     @Override
+    public String getLodExcludedDimensions() {
+        return com.kishku7.chunksmith.lod.LodDimensions.normalize(
+                plugin.getConfig().getString("lod-excluded-dimensions", "none"));
+    }
+
+    @Override
     public boolean isLodFromExploredChunksEnabled() {
         return plugin.getConfig().getBoolean("lod-from-explored-chunks", true);
     }
@@ -458,6 +464,13 @@ public final class BukkitConfig implements Config {
     @Override
     public void setLodFromExploredChunksEnabled(boolean enabled) {
         plugin.getConfig().set("lod-from-explored-chunks", enabled);
+        plugin.saveConfig();
+    }
+
+    @Override
+    public void setLodExcludedDimensions(String spec) {
+        plugin.getConfig().set("lod-excluded-dimensions",
+                com.kishku7.chunksmith.lod.LodDimensions.normalize(spec));
         plugin.saveConfig();
     }
 

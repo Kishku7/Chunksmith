@@ -4,3 +4,7 @@ continue-on-restart: false
 force-load-existing-chunks: false
 silent: false
 update-interval: 1
+
+# Dimensions to build no LOD for, comma separated, such as "the_nether,the_end". "none" excludes
+# nothing. LOD already stored for a dimension is kept; /cs lod reset removes it.
+lod-excluded-dimensions: none

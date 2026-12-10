@@ -86,7 +86,7 @@ public final class LodSupport {
      * is asynchronous.
      */
     public static void offer(Config config, World world, Chunk chunk) {
-        if (!lodEnabled(config)) {
+        if (!lodEnabled(config) || config.isLodExcluded(world.getKey().toString())) {
             return;
         }
         LodSink sink = sinkFor(config, world);

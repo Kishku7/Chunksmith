@@ -22,6 +22,7 @@
 package com.kishku7.chunksmith.command;
 
 import com.kishku7.chunksmith.lod.net.CsLodControl;
+import com.kishku7.chunksmith.lod.LodDimensions;
 import com.kishku7.chunksmith.platform.Config;
 import com.kishku7.chunksmith.platform.LodMode;
 import com.kishku7.chunksmith.util.Input;
@@ -92,6 +93,11 @@ public final class ConfigSettings {
             bool("lodDhOverride", Config::isLodDhOverrideEnabled, Config::setLodDhOverrideEnabled),
             bool("lodFromExploredChunks", Config::isLodFromExploredChunksEnabled,
                     Config::setLodFromExploredChunksEnabled),
+            text("lodExcludedDimensions",
+                    Config::getLodExcludedDimensions, Config::setLodExcludedDimensions,
+                    raw -> LodDimensions.parse(raw) != null,
+                    "expected 'none' or dimensions such as the_end; put a list or a mod's id in quotes,"
+                            + " like \"nether,end\""),
             bool("lodBackgroundSend", Config::isLodBackgroundSendEnabled,
                     Config::setLodBackgroundSendEnabled),
             port("lodBackchannelPort", ConfigSetting.Kind.INTEGER,

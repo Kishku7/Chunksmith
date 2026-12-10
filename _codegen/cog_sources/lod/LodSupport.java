@@ -155,10 +155,16 @@ public final class LodSupport {
             return null;
         }
         ServerLevel level = levelByName(server, worldName);
-        if (level == null) {
+        if (level == null || excluded(level)) {
             return null;
         }
         return PRESENCE.computeIfAbsent(worldName, ignored -> new CsLodPresenceIndex(storeRoot(level)));
+    }
+
+    /** Whether {@code lodExcludedDimensions} names this level. */
+    public static boolean excluded(ServerLevel level) {
+        return ChunksmithProvider.isLoaded()
+                && ChunksmithProvider.get().getConfig().isLodExcluded(dimensionId(level));
     }
 
     /** Returns the level whose dimension id matches the string given by {@code World.getName()}. */
@@ -177,7 +183,7 @@ public final class LodSupport {
      * moment the ticket is released. Everything downstream of extraction is asynchronous.
      */
     public static void offer(ServerLevel level, LevelChunk chunk) {
-        if (!lodEnabled(level.getServer())) {
+        if (!lodEnabled(level.getServer()) || excluded(level)) {
             return;
         }
         LodSink sink = sinkFor(level);

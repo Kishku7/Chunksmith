@@ -124,8 +124,14 @@ public final class CsLodBukkitCommand {
             long bytes = sizeOf(store);
             say(sender, LodSupport.dimensionKey(world) + ": "
                     + (Files.isDirectory(store) ? (bytes / 1024L) + " KB" : "no store")
+                    + (excluded(world) ? " (excluded by lodExcludedDimensions)" : "")
                     + "  " + store);
         }
+    }
+
+    private static boolean excluded(final World world) {
+        return ChunksmithProvider.isLoaded()
+                && ChunksmithProvider.get().getConfig().isLodExcluded(world.getKey().toString());
     }
 
     /** Every online player: whether their client speaks the LOD protocol, how they are served, what they report. */

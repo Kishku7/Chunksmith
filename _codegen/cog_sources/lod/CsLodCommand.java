@@ -102,7 +102,9 @@ public final class CsLodCommand {
             say(source, "exists:      " + Files.isDirectory(store));
             say(source, "records:     " + (records < 0 ? "unreadable" : Long.toString(records)));
             say(source, "size:        " + (bytes / 1024) + " KB");
-            say(source, "decision:    " + LodSupport.describeDecision(level.getServer()));
+            say(source, "decision:    " + (LodSupport.excluded(level)
+                    ? "lod: off for this dimension (lodExcludedDimensions)"
+                    : LodSupport.describeDecision(level.getServer())));
             say(source, "backchannel: " + CsLodServerNet.describe());
             say(source, "explored:    " + ExploredLod.describe(ChunksmithProvider.isLoaded()
                     && ChunksmithProvider.get().getConfig().isLodFromExploredChunksEnabled()));

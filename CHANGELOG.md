@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [5.1.0] - unreleased
+
+- Added: `lodExcludedDimensions` (`lod-excluded-dimensions` in `config.yml` on Bukkit/Paper) lists dimensions Chunksmith builds no LOD
+  data for, from pregens or explored chunks. For example `/cs set lodExcludedDimensions the_end`, or `"nether,end"` in quotes for a list
+  or for a mod's dimension id. `none` (the default) excludes nothing. LOD already stored for a dimension is kept; `/cs lod reset` removes it.
+
 ## [5.0.0] - 2026-12-08
 
 First release of the 5.x line, for Fabric, Forge, NeoForge and Paper. Highlights: the server's LOD terrain fills Xaero's World Map

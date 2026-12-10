@@ -73,7 +73,7 @@ public final class LodHorizonBukkit implements Listener {
         }
         LodPresence.setHorizonProvider(worldName -> {
             World world = Bukkit.getWorld(worldName);
-            if (world == null) {
+            if (world == null || config.isLodExcluded(world.getKey().toString())) {
                 return null;
             }
             return PRESENCE.computeIfAbsent(worldName, ignored -> new CsLodPresenceIndex(LodSupport.storeRoot(world)));

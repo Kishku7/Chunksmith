@@ -1096,7 +1096,9 @@ public class GenerationTask implements Runnable {
         if (horizonOn) {
             String reason = LodHorizon.unavailableReason();
             if (reason == null && lodIndex == null) {
-                reason = forceLoadExistingChunks ? "forceLoadExistingChunks is on" : "LOD generation is off";
+                reason = forceLoadExistingChunks ? "forceLoadExistingChunks is on"
+                        : chunky.getConfig().isLodExcluded(selection.world().getKey())
+                                ? "this dimension is in lodExcludedDimensions" : "LOD generation is off";
             }
             if (reason != null) {
                 chunky.getServer().getConsole().sendMessagePrefixed(TranslationKey.TASK_HORIZON_UNAVAILABLE, worldName, reason);

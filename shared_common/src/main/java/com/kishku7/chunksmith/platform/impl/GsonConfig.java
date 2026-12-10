@@ -23,6 +23,7 @@ package com.kishku7.chunksmith.platform.impl;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.kishku7.chunksmith.lod.LodDimensions;
 import com.kishku7.chunksmith.platform.Config;
 import com.kishku7.chunksmith.platform.ServerEnvironment;
 import com.kishku7.chunksmith.platform.LodMode;
@@ -527,6 +528,19 @@ public final class GsonConfig implements Config {
         return Optional.ofNullable(configModel.lodDhOverride).orElse(false);
     }
 
+    private String checkedExcludedDimensions;
+
+    @Override
+    public String getLodExcludedDimensions() {
+        String raw = configModel.lodExcludedDimensions;
+        if (raw != null && !raw.equals(checkedExcludedDimensions) && LodDimensions.parse(raw) == null) {
+            checkedExcludedDimensions = raw;
+            LOGGER.warn("Chunksmith: lodExcludedDimensions \"" + raw + "\" is not a comma-separated list of"
+                    + " dimensions; excluding none");
+        }
+        return LodDimensions.normalize(raw);
+    }
+
     @Override
     public boolean isLodFromExploredChunksEnabled() {
         // A config written before 4.6.0 has no key, and reads the default: on.
@@ -805,6 +819,12 @@ public final class GsonConfig implements Config {
     }
 
     @Override
+    public void setLodExcludedDimensions(String spec) {
+        configModel.lodExcludedDimensions = LodDimensions.normalize(spec);
+        saveConfig();
+    }
+
+    @Override
     public boolean isLodBackgroundSendEnabled() {
         // A config written before 4.7.0 has no key, and reads the default: on.
         return Optional.ofNullable(configModel.lodBackgroundSend).orElse(true);
@@ -972,6 +992,7 @@ public final class GsonConfig implements Config {
         private Boolean lodDhOverride = false;
         // On by default. See Config#isLodFromExploredChunksEnabled.
         private Boolean lodFromExploredChunks = true;
+        private String lodExcludedDimensions = LodDimensions.NONE;
         // On by default. See Config#isLodBackgroundSendEnabled.
         private Boolean lodBackgroundSend = true;
         // 0 = derive from the game port. See Config#getLodBackchannelPort.

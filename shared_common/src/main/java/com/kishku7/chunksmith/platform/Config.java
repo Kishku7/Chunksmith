@@ -298,6 +298,17 @@ public interface Config {
     boolean isLodFromExploredChunksEnabled();
 
     /**
+     * Dimensions no LOD is built for ({@code lodExcludedDimensions}): a comma-separated list of ids, or
+     * {@code none}. LOD already stored for such a dimension is kept and still served.
+     */
+    String getLodExcludedDimensions();
+
+    /** Whether no LOD is to be built for this dimension id, such as {@code minecraft:the_nether}. */
+    default boolean isLodExcluded(String dimensionId) {
+        return com.kishku7.chunksmith.lod.LodDimensions.excludes(getLodExcludedDimensions(), dimensionId);
+    }
+
+    /**
      * Whether, once a client has everything within its own render radius, the server keeps sending it the
      * LOD beyond that radius, a ring at a time, until it holds what the server has (4.7.0, mod_support
      * #45). On by default. What the player needs now is always served first, exactly as before; this only
@@ -483,6 +494,8 @@ public interface Config {
     void setLodDhOverrideEnabled(boolean enabled);
 
     void setLodFromExploredChunksEnabled(boolean enabled);
+
+    void setLodExcludedDimensions(String spec);
 
     void setLodBackgroundSendEnabled(boolean enabled);
 
