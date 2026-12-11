@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [5.1.3] - 2026-12-11
+
+For the Minecraft 26.4 NeoForge build only. Every other build is unchanged.
+
+- Changed: rebuilt and tested against NeoForge 26.4.0.19-beta (was 26.4.0.0-beta). There is no change in behaviour, and the jar still loads on every NeoForge 26.4 build.
+
 ## [5.1.2] - 2026-12-11
 
 For Forge 1.21.1 and 1.21.11 only. Every other build is unchanged.
