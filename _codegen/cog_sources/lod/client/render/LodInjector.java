@@ -287,7 +287,7 @@ public final class LodInjector {
                     }
                 });
                 if (map) {
-                    XaeroTarget.Outcome outcome = XaeroTarget.inject(dimension, region.regionX(), region.regionZ(), forMap);
+                    XaeroTarget.Outcome outcome = XaeroTarget.inject(Minecraft.getInstance(), dimension, region.regionX(), region.regionZ(), forMap);
                     // World Map follows a level change a moment after the game does, so give it up to 20 s to catch up
                     // before handing the region back for the next sync.
                     for (int wait = 0; outcome == XaeroTarget.Outcome.NOT_READY && wait < 40 && SESSION.get() == session; wait++) {
@@ -297,7 +297,7 @@ public final class LodInjector {
                             Thread.currentThread().interrupt();
                             break;
                         }
-                        outcome = XaeroTarget.inject(dimension, region.regionX(), region.regionZ(), forMap);
+                        outcome = XaeroTarget.inject(Minecraft.getInstance(), dimension, region.regionX(), region.regionZ(), forMap);
                     }
                     if (outcome == XaeroTarget.Outcome.NOT_READY || outcome == XaeroTarget.Outcome.FAILED) {
                         // World Map was not in a state to take it: give the region back so a later refresh retries.

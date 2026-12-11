@@ -122,7 +122,9 @@ public final class XaeroRegionWriter {
             owned[index] = hash;
             added++;
         }
-        return new Region(XaeroRegionCodec.encode(tiles), added, kept, owned);
+        int version = existingRegionBytes == null
+                ? XaeroRegionCodec.NEW_FILE_VERSION : XaeroRegionCodec.versionOf(existingRegionBytes);
+        return new Region(XaeroRegionCodec.encode(tiles, version), added, kept, owned);
     }
 
     /**
@@ -145,7 +147,7 @@ public final class XaeroRegionWriter {
                 kept++;
             }
         }
-        return new Region(XaeroRegionCodec.encode(tiles), removed, kept, new int[XaeroRegionCodec.TILES * XaeroRegionCodec.TILES]);
+        return new Region(XaeroRegionCodec.encode(tiles, XaeroRegionCodec.versionOf(existingRegionBytes)), removed, kept, new int[XaeroRegionCodec.TILES * XaeroRegionCodec.TILES]);
     }
 
     /** Convenience for callers with no existing file. */

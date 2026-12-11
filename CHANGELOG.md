@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [5.1.1] - 2026-12-10
+
+For Minecraft 1.20.1 to 26.2 only. The 26.3 and 26.4 builds and the plugins are unchanged and stay on 5.1.0.
+
+- Fixed: Xaero's World Map never showed the server's far terrain on Minecraft below 26.3. Chunksmith wrote its map files in the
+  26.3 format, which older World Map versions move into a `..._backup_0` folder without reading. They are now written in a format
+  every World Map reads, and each client is given the far terrain again once, by itself, after updating.
+- Fixed: on Fabric 1.20.1, 1.21.1 and 1.21.11 and Forge 1.20.1, "the Xaero's World Map hooks failed" was logged, map files could not
+  be refreshed while playing, and `/csclient xaero map` did not work.
+
 ## [5.1.0] - 2026-12-10
 
 - Added: `lodExcludedDimensions` (`lod-excluded-dimensions` in `config.yml` on Bukkit/Paper) lists dimensions Chunksmith builds no LOD

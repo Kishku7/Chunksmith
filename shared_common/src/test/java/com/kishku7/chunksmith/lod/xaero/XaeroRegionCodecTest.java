@@ -52,13 +52,37 @@ public class XaeroRegionCodecTest {
     public void reencodingARealSurfaceRegionIsByteIdentical() throws Exception {
         byte[] raw = XaeroRegionCodec.unzip(resource("wm-1.47.2-surface-m1_0.zip"));
         XaeroTile[] tiles = XaeroRegionCodec.decode(raw);
-        assertArrayEquals(raw, XaeroRegionCodec.encode(tiles));
+        assertArrayEquals(raw, XaeroRegionCodec.encode(tiles, XaeroRegionCodec.versionOf(raw)));
     }
 
     @Test
     public void reencodingARealCaveRegionIsByteIdentical() throws Exception {
         byte[] raw = XaeroRegionCodec.unzip(resource("wm-1.47.2-cave3-m1_0.zip"));
-        assertArrayEquals(raw, XaeroRegionCodec.encode(XaeroRegionCodec.decode(raw)));
+        assertArrayEquals(raw, XaeroRegionCodec.encode(XaeroRegionCodec.decode(raw), XaeroRegionCodec.versionOf(raw)));
+    }
+
+    private static void assertRoundTrips(final String name, final int version) throws IOException {
+        byte[] raw = XaeroRegionCodec.unzip(resource(name));
+        assertEquals(version, XaeroRegionCodec.versionOf(raw));
+        assertArrayEquals(raw, XaeroRegionCodec.encode(XaeroRegionCodec.decode(raw), version));
+    }
+
+    @Test
+    public void reencodingARealSixPointEightRegionIsByteIdentical() throws Exception {
+        assertRoundTrips("wm-1.47.0-1.20.1-surface.zip", (6 << 16) | 8);
+    }
+
+    @Test
+    public void reencodingARealSevenPointEightRegionIsByteIdentical() throws Exception {
+        assertRoundTrips("wm-1.47.2-1.21.11-surface.zip", (7 << 16) | 8);
+    }
+
+    @Test
+    public void aNewFileIsOneEveryWorldMapReadsAndAnOlderOneKeepsItsVersion() throws Exception {
+        XaeroTile[] tiles = XaeroRegionCodec.decode(XaeroRegionCodec.unzip(resource("wm-1.47.2-surface-m1_0.zip")));
+        byte[] old = XaeroRegionCodec.encode(tiles, XaeroRegionCodec.NEW_FILE_VERSION);
+        assertEquals((6 << 16) | 8, XaeroRegionCodec.versionOf(old));
+        assertArrayEquals(old, XaeroRegionCodec.encode(XaeroRegionCodec.decode(old), XaeroRegionCodec.versionOf(old)));
     }
 
     @Test(expected = IOException.class)
@@ -118,7 +142,7 @@ public class XaeroRegionCodecTest {
         XaeroTile[] tiles = XaeroRegionCodec.decode(second.xaeroBytes);
         XaeroTile redrawn = XaeroTileBuilder.build(grassChunk(5, 7));
         tiles[index] = redrawn;
-        byte[] redrawnBytes = XaeroRegionCodec.encode(tiles);
+        byte[] redrawnBytes = XaeroRegionCodec.encode(tiles, XaeroRegionCodec.NEW_FILE_VERSION);
         assertTrue(XaeroRegionWriter.build(0, 0, List.of(changed), redrawnBytes, second.owned).unchanged());
     }
 

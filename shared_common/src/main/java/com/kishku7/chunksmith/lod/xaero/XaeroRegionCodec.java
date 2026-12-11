@@ -40,9 +40,12 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Reads and writes the Xaero's World Map region file, {@code <rx>_<rz>.zip}, format 8.8 as written by World Map
- * 1.47.2: a zip holding one entry, {@code region.xaero}, big-endian. A region is 512x512 blocks, 8x8 "tile chunks"
+ * Reads and writes the Xaero's World Map region file, {@code <rx>_<rz>.zip}: a zip holding one entry, {@code region.xaero}, big-endian. A region is 512x512 blocks, 8x8 "tile chunks"
  * of 4x4 tiles, a tile being one 16x16 chunk, which is the same footprint as a CSLOD region.
+ *
+ * <p>The version follows the Minecraft version World Map was built for: 6.8 up to 1.21.4, 7.8 up to 26.2 and 8.8
+ * from 26.3. A World Map moves a file newer than its own into a backup folder without reading it, so a new file is
+ * written as 6.8, which all of them read, and an existing file keeps the version it has.
  *
  * <pre>
  * u8 255, i32 version (major &lt;&lt; 16 | minor)
@@ -56,8 +59,11 @@ import java.util.zip.ZipOutputStream;
  */
 public final class XaeroRegionCodec {
 
-    /** {@code (major << 16) | minor}: what World Map 1.47.2 writes. It loads files up to major 8 minor 8. */
-    public static final int FULL_VERSION = (8 << 16) | 8;
+    /** {@code (major << 16) | minor} for a file that does not exist yet: the oldest of the three, read by all. */
+    public static final int NEW_FILE_VERSION = (6 << 16) | 8;
+
+    /** From this major a block state is {@code {id, properties}}; before it, {@code {Name, Properties}}. */
+    private static final int RENAMED_KEYS_MAJOR = 8;
 
     /** Xaero's marker for a tile written for the surface layer rather than a cave layer. */
     public static final int SURFACE_CAVE_START = Integer.MAX_VALUE;
@@ -111,7 +117,7 @@ public final class XaeroRegionCodec {
 
     /**
      * Decodes region bytes into 1024 tile slots (null where absent). Throws {@link IOException} for anything that
-     * is not a version-8 file this codec writes exactly, so a caller falls back to leaving the file alone rather
+     * is not a 6.8, 7.8 or 8.8 file this codec writes exactly, so a caller falls back to leaving the file alone rather
      * than merging into data it cannot reproduce.
      */
     public static XaeroTile[] decode(final byte[] xaeroBytes) throws IOException {
@@ -122,7 +128,7 @@ public final class XaeroRegionCodec {
         int version = in.readInt();
         int major = version >>> 16;
         int minor = version & 0xFFFF;
-        if (major != 8 || minor < 8 || minor > 8) {
+        if (major < 6 || major > 8 || minor != 8) {
             throw new IOException("unsupported Xaero region version " + major + "." + minor);
         }
         List<String> states = new ArrayList<>();
@@ -238,12 +244,20 @@ public final class XaeroRegionCodec {
 
     // ---- encode -----------------------------------------------------------------------------------------
 
-    /** Encodes up to 1024 tile slots (null = absent) into region bytes. */
-    public static byte[] encode(final XaeroTile[] tiles) throws IOException {
+    /** The version of region bytes that {@link #decode} accepts. */
+    public static int versionOf(final byte[] xaeroBytes) throws IOException {
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(xaeroBytes));
+        in.readUnsignedByte();
+        return in.readInt();
+    }
+
+    /** Encodes up to 1024 tile slots (null = absent) into region bytes of the given version. */
+    public static byte[] encode(final XaeroTile[] tiles, final int version) throws IOException {
+        boolean renamed = version >>> 16 >= RENAMED_KEYS_MAJOR;
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(1 << 16);
         DataOutputStream out = new DataOutputStream(bytes);
         out.writeByte(255);
-        out.writeInt(FULL_VERSION);
+        out.writeInt(version);
         Map<String, Integer> states = new HashMap<>();
         Map<String, Integer> biomes = new HashMap<>();
         for (int o = 0; o < 8; o++) {
@@ -270,7 +284,7 @@ public final class XaeroRegionCodec {
                         }
                         for (int x = 0; x < XaeroTile.SIZE; x++) {
                             for (int z = 0; z < XaeroTile.SIZE; z++) {
-                                writePixel(out, tile.pixels[x * XaeroTile.SIZE + z], states, biomes);
+                                writePixel(out, tile.pixels[x * XaeroTile.SIZE + z], states, biomes, renamed);
                             }
                         }
                         out.writeByte(tile.worldInterpretationVersion);
@@ -291,7 +305,8 @@ public final class XaeroRegionCodec {
      * present, 21 state is new to the palette, 22 biome is new, 24 top height differs.
      */
     private static void writePixel(final DataOutputStream out, final XaeroPixel pixel,
-                                   final Map<String, Integer> states, final Map<String, Integer> biomes)
+                                   final Map<String, Integer> states, final Map<String, Integer> biomes,
+                                   final boolean renamed)
             throws IOException {
         boolean grass = pixel.isGrass();
         int params = grass ? 0 : 1;
@@ -321,7 +336,7 @@ public final class XaeroRegionCodec {
             if (stateIndex != null) {
                 out.writeInt(stateIndex);
             } else {
-                writeStateNbt(out, pixel.state);
+                writeStateNbt(out, pixel.state, renamed);
                 states.put(pixel.state, states.size());
             }
         }
@@ -347,7 +362,7 @@ public final class XaeroRegionCodec {
                     if (index != null) {
                         out.writeInt(index);
                     } else {
-                        writeStateNbt(out, overlay.state);
+                        writeStateNbt(out, overlay.state, renamed);
                         states.put(overlay.state, states.size());
                     }
                 }
@@ -371,30 +386,47 @@ public final class XaeroRegionCodec {
         return bracket < 0 ? state : state.substring(0, bracket);
     }
 
-    /** Raw {@code NbtIo.write} of {@code {id:"...", properties:{k:"v",...}}}, root unnamed. */
-    static void writeStateNbt(final DataOutputStream out, final String state) throws IOException {
+    /** Raw {@code NbtIo.write} of the block state compound, root unnamed. */
+    static void writeStateNbt(final DataOutputStream out, final String state, final boolean renamed) throws IOException {
         out.writeByte(10);
         out.writeUTF("");
+        // The order is the game's own: id before properties from 8.8, Properties before Name in the older versions.
+        if (renamed) {
+            writeStateId(out, state, "id");
+            writeStateProperties(out, state, "properties");
+        } else {
+            writeStateProperties(out, state, "Properties");
+            writeStateId(out, state, "Name");
+        }
+        out.writeByte(0);
+    }
+
+    private static void writeStateId(final DataOutputStream out, final String state, final String key) throws IOException {
         out.writeByte(8);
-        out.writeUTF("id");
+        out.writeUTF(key);
         out.writeUTF(idOf(state));
+    }
+
+    private static void writeStateProperties(final DataOutputStream out, final String state, final String key)
+            throws IOException {
         int bracket = state.indexOf('[');
-        if (bracket >= 0 && state.endsWith("]")) {
-            String body = state.substring(bracket + 1, state.length() - 1);
-            if (!body.isEmpty()) {
-                out.writeByte(10);
-                out.writeUTF("properties");
-                for (String pair : body.split(",")) {
-                    int eq = pair.indexOf('=');
-                    if (eq <= 0) {
-                        continue;
-                    }
-                    out.writeByte(8);
-                    out.writeUTF(pair.substring(0, eq));
-                    out.writeUTF(pair.substring(eq + 1));
-                }
-                out.writeByte(0);
+        if (bracket < 0 || !state.endsWith("]")) {
+            return;
+        }
+        String body = state.substring(bracket + 1, state.length() - 1);
+        if (body.isEmpty()) {
+            return;
+        }
+        out.writeByte(10);
+        out.writeUTF(key);
+        for (String pair : body.split(",")) {
+            int eq = pair.indexOf('=');
+            if (eq <= 0) {
+                continue;
             }
+            out.writeByte(8);
+            out.writeUTF(pair.substring(0, eq));
+            out.writeUTF(pair.substring(eq + 1));
         }
         out.writeByte(0);
     }
@@ -413,9 +445,9 @@ public final class XaeroRegionCodec {
                 break;
             }
             String key = in.readUTF();
-            if (type == 8 && key.equals("id")) {
+            if (type == 8 && (key.equals("id") || key.equals("Name"))) {
                 id = in.readUTF();
-            } else if (type == 10 && key.equals("properties")) {
+            } else if (type == 10 && (key.equals("properties") || key.equals("Properties"))) {
                 while (true) {
                     int pt = in.readUnsignedByte();
                     if (pt == 0) {

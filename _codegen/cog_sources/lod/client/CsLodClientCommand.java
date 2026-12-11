@@ -26,6 +26,9 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+
 import com.kishku7.chunksmith.lod.client.net.CsLodClientNet;
 import com.kishku7.chunksmith.lod.xaero.XaeroTarget;
 import com.kishku7.chunksmith.lod.client.render.LodInjector;
@@ -97,7 +100,7 @@ public final class CsLodClientCommand {
             return 1;
         }));
         xaero.then(LiteralArgumentBuilder.<S>literal("map").executes(context -> {
-            reply.line(context.getSource(), "[chunksmith] " + XaeroTarget.openMap(0.0));
+            reply.line(context.getSource(), "[chunksmith] " + openMap(0.0));
             return 1;
         }).then(RequiredArgumentBuilder.<S, String>argument("zoom", wordArgument()).executes(context -> {
             double zoom;
@@ -107,7 +110,7 @@ public final class CsLodClientCommand {
                 reply.line(context.getSource(), "[chunksmith] zoom must be a number, e.g. 0.1 to see thousands of blocks");
                 return 0;
             }
-            reply.line(context.getSource(), "[chunksmith] " + XaeroTarget.openMap(zoom));
+            reply.line(context.getSource(), "[chunksmith] " + openMap(zoom));
             return 1;
         })));
         root.then(xaero);
@@ -208,6 +211,32 @@ public final class CsLodClientCommand {
             set.then(node);
         }
     }
+
+    /** Opens World Map's full-screen map. Returns a short message either way. */
+    private static String openMap(final double zoom) {
+        Minecraft client = Minecraft.getInstance();
+        try {
+            Object screen = XaeroTarget.mapScreen(zoom, client.player);
+            if (screen == null) {
+                return "World Map has no world open";
+            }
+            // Queued from another thread so it runs after the chat box has finished closing, which would otherwise
+            // close the map straight away.
+            java.util.concurrent.CompletableFuture.runAsync(() -> client.execute(() -> showScreen(client, (Screen) screen)));
+            return "opening the World Map";
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            return "could not open the World Map: " + e;
+        }
+    }
+
+    //[[[cog
+    // import cog, compat
+    // holder = "client.gui" if compat.screen_holder(mcver) == "gui" else "client"
+    // cog.outl("private static void showScreen(final Minecraft client, final Screen screen) {")
+    // cog.outl("    %s.setScreen(screen);" % holder)
+    // cog.outl("}")
+    //]]]
+    //[[[end]]]
 
     // NeoForge 26.4 puts client commands into the same serialisable tree as server commands: raw
     // Brigadier argument types and lambda suggestion providers crash the client on world join.

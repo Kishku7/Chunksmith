@@ -944,7 +944,7 @@ public final class CsLodClientNet {
     /** Removes the map tiles we drew for a dimension, once World Map is ready to take it. */
     private static void purgeMap(final String dimension, final Path dir) {
         Object connection = Minecraft.getInstance().getConnection();
-        XaeroTarget.purgeWhenReady(dimension, dir, () -> Minecraft.getInstance().getConnection() == connection,
+        XaeroTarget.purgeWhenReady(Minecraft.getInstance(), dimension, dir, () -> Minecraft.getInstance().getConnection() == connection,
                 tiles -> LOGGER.info("Chunksmith: cleared {} Xaero region file(s) I had drawn for {} from the old store.",
                         tiles, dimension));
     }

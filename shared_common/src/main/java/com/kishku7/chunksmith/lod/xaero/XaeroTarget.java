@@ -31,6 +31,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
@@ -75,6 +76,8 @@ public final class XaeroTarget {
     private static final AtomicInteger failures = new AtomicInteger();
     private static volatile String lastFailure = "";
     private static volatile boolean brokenLogged;
+    /** The game's main thread, handed in by the loader code: its Minecraft names are only right when compiled. */
+    private static volatile Executor gameThread;
 
     private XaeroTarget() {
     }
@@ -119,8 +122,9 @@ public final class XaeroTarget {
      * @param dimension the CSLOD dimension directory name, e.g. {@code minecraft_overworld}; must be the
      *                  dimension the player is in
      */
-    public static Outcome inject(final String dimension, final int regionX, final int regionZ,
+    public static Outcome inject(final Executor mainThread, final String dimension, final int regionX, final int regionZ,
                                  final List<CsLodChunk> chunks) {
+        gameThread = mainThread;
         if (!supportsDimension(dimension)) {
             return Outcome.UNCHANGED;
         }
@@ -221,7 +225,7 @@ public final class XaeroTarget {
             File fileHandle = file.toFile();
             onMainThread(() -> register(regionX, regionZ, fileHandle, layerKey));
             return Outcome.WROTE;
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException | IOException e) {
+        } catch (LinkageError | RuntimeException | IOException e) {
             failures.incrementAndGet();
             lastFailure = e.toString();
             noteBroken(e);
@@ -256,8 +260,9 @@ public final class XaeroTarget {
      * @param sameSession false once the player has left the server
      * @param done        told how many region files were touched
      */
-    public static void purgeWhenReady(final String dimension, final Path cacheDir, final BooleanSupplier sameSession,
-                                      final IntConsumer done) {
+    public static void purgeWhenReady(final Executor mainThread, final String dimension, final Path cacheDir,
+                                      final BooleanSupplier sameSession, final IntConsumer done) {
+        gameThread = mainThread;
         PURGES.request(dimension, cacheDir, sameSession, done);
     }
 
@@ -340,7 +345,7 @@ public final class XaeroTarget {
                         touched++;
                     }
                     Files.deleteIfExists(ownedFile);
-                } catch (NumberFormatException | IOException | ReflectiveOperationException | LinkageError e) {
+                } catch (NumberFormatException | IOException | LinkageError e) {
                     LOGGER.debug("Chunksmith: could not clear Xaero region {}: {}", name, e.toString());
                 }
             }
@@ -459,57 +464,32 @@ public final class XaeroTarget {
     // ---- debug helpers (the /csclient xaero command) ------------------------------------------------------
 
     /**
-     * Opens World Map's full-screen map. Returns a short message either way.
+     * Builds World Map's full-screen map for the caller to show. Opening it needs Minecraft's own methods, whose
+     * names differ per loader, so only World Map's classes are looked up by name here.
      *
-     * @param zoom World Map's zoom (pixels per block; its default is 3, 0.1 shows several thousand blocks), or
-     *             a value of zero or less to leave it as the player last set it
+     * @param zoom   World Map's zoom (pixels per block; its default is 3, 0.1 shows several thousand blocks), or
+     *               a value of zero or less to leave it as the player last set it
+     * @param player the local player
+     * @return the screen, or {@code null} when World Map has no world open
      */
-    public static String openMap(final double zoom) {
-        try {
-            Object processor = processor();
-            if (processor == null) {
-                return "World Map has no world open";
-            }
-            Class<?> minecraft = Class.forName("net.minecraft.client.Minecraft");
-            Object mc = minecraft.getMethod("getInstance").invoke(null);
-            Class<?> screenType = Class.forName("net.minecraft.client.gui.screens.Screen");
-            Class<?> entityType = Class.forName("net.minecraft.world.entity.Entity");
-            Class<?> guiType = Class.forName("xaero.map.gui.GuiMap");
-            if (zoom > 0.0) {
-                java.lang.reflect.Field scale = guiType.getDeclaredField("destScale");
-                scale.setAccessible(true);
-                scale.setDouble(null, zoom);
-            }
-            Constructor<?> ctor = guiType.getConstructor(screenType, screenType, processor.getClass(), entityType);
-            Object player = minecraft.getField("player").get(mc);
-            Object screen = ctor.newInstance(null, null, processor, player);
-            onMainThread(() -> {
-                try {
-                    // 26.x calls it setScreenAndShow; earlier versions setScreen. Take whichever takes a Screen.
-                    Method show = null;
-                    for (String name : new String[] {"setScreenAndShow", "setScreen"}) {
-                        for (Method m : minecraft.getMethods()) {
-                            if (m.getName().equals(name) && m.getParameterCount() == 1
-                                    && m.getParameterTypes()[0].isAssignableFrom(screenType)) {
-                                show = m;
-                            }
-                        }
-                        if (show != null) {
-                            break;
-                        }
-                    }
-                    if (show == null) {
-                        throw new NoSuchMethodException("Minecraft#setScreenAndShow/setScreen");
-                    }
-                    show.invoke(mc, screen);
-                } catch (ReflectiveOperationException e) {
-                    LOGGER.warn("Chunksmith: could not open the World Map screen: {}", e.toString());
-                }
-            });
-            return "opening the World Map";
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-            return "could not open the World Map: " + e;
+    public static Object mapScreen(final double zoom, final Object player) throws ReflectiveOperationException {
+        Object processor = processor();
+        if (processor == null) {
+            return null;
         }
+        Class<?> guiType = Class.forName("xaero.map.gui.GuiMap");
+        if (zoom > 0.0) {
+            java.lang.reflect.Field scale = guiType.getDeclaredField("destScale");
+            scale.setAccessible(true);
+            scale.setDouble(null, zoom);
+        }
+        for (Constructor<?> ctor : guiType.getConstructors()) {
+            Class<?>[] types = ctor.getParameterTypes();
+            if (types.length == 4 && types[2].isInstance(processor) && types[3].isInstance(player)) {
+                return ctor.newInstance(null, null, processor, player);
+            }
+        }
+        throw new NoSuchMethodException("xaero.map.gui.GuiMap constructor");
     }
 
     /** One line for logs and {@code /csclient status}. */
@@ -575,10 +555,8 @@ public final class XaeroTarget {
         return true;
     }
 
-    private static void onMainThread(final Runnable task) throws ReflectiveOperationException {
-        Class<?> minecraft = Class.forName("net.minecraft.client.Minecraft");
-        Object mc = minecraft.getMethod("getInstance").invoke(null);
-        minecraft.getMethod("execute", Runnable.class).invoke(mc, task);
+    private static void onMainThread(final Runnable task) {
+        gameThread.execute(task);
     }
 
     private static void noteBroken(final Throwable cause) {

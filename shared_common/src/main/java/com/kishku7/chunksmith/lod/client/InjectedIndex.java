@@ -123,6 +123,8 @@ public final class InjectedIndex {
     public static String epochFor(boolean voxy, boolean dh, boolean map, String dimension, int storeVersion) {
         String epoch = epochFor(voxy, dh, map, storeVersion);
         epoch = map && "minecraft_the_nether".equals(dimension) ? epoch + "|caves" : epoch;
+        // Builds before 5.1.1 wrote map files that World Map below 26.3 set aside unread, yet recorded them as given.
+        epoch = map ? epoch + "|map68" : epoch;
         // DH_FEED_FIX: earlier builds recorded a region as injected even when Distant Horizons had closed under it
         // or had not started yet, so a record written by them can claim terrain DH never received. A new epoch makes
         // every upgrader's DH-enabled record be discarded once, on the first join, and the data is fed again.
