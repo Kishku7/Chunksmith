@@ -109,6 +109,8 @@ public final class LodInit {
     /** A token must never outlive the session that earned it. */
     @SubscribeEvent
     public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
-        CsLodServerNet.onDisconnect(event.getEntity().getUUID());
+        // NeoForge 26.4.0.19-beta narrows getEntity() to ServerPlayer; 26.4.0.0-beta has only the Player-returning one. Bind to the PlayerEvent base so one jar runs on both.
+        PlayerEvent base = event;
+        CsLodServerNet.onDisconnect(base.getEntity().getUUID());
     }
 }

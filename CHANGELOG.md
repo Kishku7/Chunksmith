@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [5.1.4] - 2026-12-11
+
+For the Minecraft 26.4 NeoForge build only. Every other build is unchanged.
+
+- Fixed: the 5.1.3 build for NeoForge 26.4.0.19-beta and newer could throw an error when a player left the server on an older 26.4 beta. It now runs on every NeoForge 26.4 build.
+
 ## [5.1.3] - 2026-12-11
 
 For the Minecraft 26.4 NeoForge build only. Every other build is unchanged.
