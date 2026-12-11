@@ -4892,6 +4892,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.storage.IOWorker;
 import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
@@ -4900,6 +4901,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.storage.LevelResource;
 import com.kishku7.chunksmith.PlatformCompat;
+import com.kishku7.chunksmith.lod.LodSupport;
 import com.kishku7.chunksmith.ducks.MinecraftServerExtension;
 import com.kishku7.chunksmith.mixin.ChunkMapMixin;
 import com.kishku7.chunksmith.mixin.SimpleRegionStorageAccessor;
@@ -5041,7 +5043,17 @@ public class NeoForgeWorld implements World, ServerLevelHolder {
             boolean create = PlatformCompat.ENABLE_MOONRISE_WORKAROUNDS || PlatformCompat.ENABLE_C2ME_TICKET_COMPAT;
             return ((ServerChunkCacheMixin) world.getChunkSource()).invokeGetChunkFutureMainThread(x, z, ChunkStatus.FULL, create)
                     .thenApplyAsync(Function.identity(), ((ChunkMapMixin) serverChunkCache.chunkMap).getMainThreadExecutor()) // workaround to prevent memory leaks in vanilla chunk system when racing with entity chunks
-                    .whenCompleteAsync((ignored, throwable) -> {
+                    .whenCompleteAsync((result, throwable) -> {
+                        // The only moment a live chunk at FULL status exists on the main thread while it
+                        // is still ticket-pinned. Offer it to the LOD sink BEFORE the ticket is released.
+                        // FULL is downstream of the LIGHT status, so the light engine has already run.
+                        if (throwable == null && result != null) {
+                            result.ifSuccess(chunkAccess -> {
+                                if (chunkAccess instanceof final LevelChunk levelChunk) {
+                                    LodSupport.offer(world, levelChunk);
+                                }
+                            });
+                        }
                         if (this.settleWindow == null) {
                             serverChunkCache.removeTicketWithRadius(CHUNKY, chunkPos, 0);
                         } else {
@@ -6821,12 +6833,14 @@ import net.minecraft.util.Unit;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.storage.IOWorker;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelResource;
 import com.kishku7.chunksmith.PlatformCompat;
+import com.kishku7.chunksmith.lod.LodSupport;
 import com.kishku7.chunksmith.ducks.MinecraftServerExtension;
 import com.kishku7.chunksmith.mixin.ChunkMapMixin;
 import com.kishku7.chunksmith.mixin.ChunkStorageAccessor;
@@ -6968,7 +6982,17 @@ public class NeoForgeWorld implements World, ServerLevelHolder {
             boolean create = PlatformCompat.ENABLE_MOONRISE_WORKAROUNDS || PlatformCompat.ENABLE_C2ME_TICKET_COMPAT;
             return ((ServerChunkCacheMixin) world.getChunkSource()).invokeGetChunkFutureMainThread(x, z, ChunkStatus.FULL, create)
                     .thenApplyAsync(Function.identity(), ((ChunkMapMixin) serverChunkCache.chunkMap).getMainThreadExecutor()) // workaround to prevent memory leaks in vanilla chunk system when racing with entity chunks
-                    .whenCompleteAsync((ignored, throwable) -> {
+                    .whenCompleteAsync((result, throwable) -> {
+                        // The only moment a live chunk at FULL status exists on the main thread while it
+                        // is still ticket-pinned. Offer it to the LOD sink BEFORE the ticket is released.
+                        // FULL is downstream of the LIGHT status, so the light engine has already run.
+                        if (throwable == null && result != null) {
+                            result.ifSuccess(chunkAccess -> {
+                                if (chunkAccess instanceof final LevelChunk levelChunk) {
+                                    LodSupport.offer(world, levelChunk);
+                                }
+                            });
+                        }
                         if (this.settleWindow == null) {
                             serverChunkCache.removeRegionTicket(CHUNKY, chunkPos, 0, Unit.INSTANCE);
                         } else {

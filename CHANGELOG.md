@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [5.1.2] - 2026-12-11
+
+For Forge 1.21.1 and 1.21.11 only. Every other build is unchanged.
+
+- Fixed: a pregen on a Forge 1.21 server saved only part of the area as LOD data, leaving a large hole in the far terrain that
+  clients receive. To fill the hole in an existing world, update the server and run the same pregen again.
+
 ## [5.1.1] - 2026-12-10
 
 For Minecraft 1.20.1 to 26.2 only. The 26.3 and 26.4 builds and the plugins are unchanged and stay on 5.1.0.
