@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [5.1.5] - 2026-12-19
+
+For the Minecraft 26.4 Fabric build only. Every other build is unchanged.
+
+- Added: a long LOD install on the client (12 regions or more) now prints a status line every 2 minutes, in the log and in chat: regions done, chunks, speed and a rough time left, plus a line when it finishes. Short installs stay quiet in chat.
+
 ## [5.1.4] - 2026-12-11
 
 For the Minecraft 26.4 NeoForge build only. Every other build is unchanged.

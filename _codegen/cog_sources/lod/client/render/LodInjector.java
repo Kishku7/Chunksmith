@@ -238,8 +238,30 @@ public final class LodInjector {
             LOGGER.warn("Chunksmith: refusing to inject a malformed dimension id");
             return;
         }
+
+        // A first join on a big world is tens of minutes of installing after a download that took
+        // seconds, and the only sign of life used to be a log line nobody reads. So a long install says where
+        // it is every two minutes, in the log and in chat. A short one stays quiet in chat.
+        final long installStart = System.nanoTime();
+        final long chunksAtStart = chunks.get();
+        long nextStatus = installStart + STATUS_INTERVAL_NANOS;
+        final boolean chatty = fresh.size() >= CHAT_MIN_REGIONS;
+        if (chatty) {
+            tell("Installing " + fresh.size() + " LOD regions of far terrain. It fills in outward from you, and"
+                    + " you will get an update here every 2 minutes.");
+        }
         for (int i = 0; i < fresh.size(); i++) {
             CsLodMessages.RegionEntry region = fresh.get(i);
+
+            long now = System.nanoTime();
+            if (now >= nextStatus) {
+                nextStatus = now + STATUS_INTERVAL_NANOS;
+                String status = statusLine(i, fresh.size(), chunks.get() - chunksAtStart, now - installStart);
+                progress.accept(status);
+                if (chatty) {
+                    tell(status);
+                }
+            }
 
             // A large store is minutes of work and the player can walk into a portal half way through.
             // The level we were handed is then not the level on screen, and DH/voxy would take the rest of
@@ -356,8 +378,53 @@ public final class LodInjector {
                 + (map ? ", " + XaeroTarget.describe() : "")
                 + (mapInstalled && !mapWanted ? ", xaero: skipped, " + dimension + " is not supported yet" : ""));
 
+        if (chatty) {
+            long seconds = Math.max(1L, (System.nanoTime() - installStart) / 1_000_000_000L);
+            tell("LOD install finished: " + (chunks.get() - chunksAtStart) + " chunks in " + duration(seconds)
+                    + ". Open the map to see the far terrain.");
+        }
+
         reportDhGate(dh);
         reportInjection(voxy, dh);
+    }
+
+    /** How often a long install reports where it is. */
+    private static final long STATUS_INTERVAL_NANOS = 120_000_000_000L;
+
+    /** An install of fewer regions than this stays out of chat; its log lines still print. */
+    private static final int CHAT_MIN_REGIONS = 12;
+
+    /**
+     * One progress line: region count, chunks, speed and a rough time left. The time left is by REGIONS done,
+     * not chunks, because the total chunk count is not known until every region is read; regions near the edge
+     * of the range hold fewer chunks, so the estimate runs a little long, never short.
+     */
+    static String statusLine(final int regionsDone, final int regionsTotal, final long chunksDone,
+                             final long elapsedNanos) {
+        long seconds = Math.max(1L, elapsedNanos / 1_000_000_000L);
+        StringBuilder line = new StringBuilder("LOD install: region ").append(regionsDone).append(" of ")
+                .append(regionsTotal).append(" (").append(regionsTotal == 0 ? 0 : regionsDone * 100 / regionsTotal)
+                .append("%), ").append(chunksDone).append(" chunks, ").append(chunksDone / seconds)
+                .append(" chunks/s");
+        if (regionsDone > 0 && regionsDone < regionsTotal) {
+            long left = seconds * (regionsTotal - regionsDone) / regionsDone;
+            line.append(", about ").append(duration(left)).append(" left");
+        }
+        return line.append('.').toString();
+    }
+
+    static String duration(final long seconds) {
+        if (seconds < 90L) {
+            return seconds + " s";
+        }
+        long minutes = (seconds + 30L) / 60L;
+        return minutes < 90L ? minutes + " min" : (minutes / 60L) + " h " + (minutes % 60L) + " min";
+    }
+
+    /** One line into the player's chat, from whichever thread the injector is on. */
+    private static void tell(final String line) {
+        Minecraft.getInstance().execute(
+                () -> com.kishku7.chunksmith.lod.client.net.CsLodClientNet.chat("[Chunksmith] " + line));
     }
 
     /**
