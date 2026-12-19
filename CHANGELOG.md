@@ -4,9 +4,10 @@
 
 ## [5.1.5] - 2026-12-19
 
-For the Minecraft 26.4 Fabric build only. Every other build is unchanged.
+For the Minecraft 26.4 builds only (Fabric and NeoForge now carry the same number). Every other build is unchanged.
 
 - Added: a long LOD install on the client (12 regions or more) now prints a status line every 2 minutes, in the log and in chat: regions done, chunks, speed and a rough time left, plus a line when it finishes. Short installs stay quiet in chat.
+- Changed (NeoForge): the NeoForge 26.4 build is rebuilt and tested against NeoForge 26.4.0.19-beta (was 26.4.0.0-beta), and an error that could be thrown when a player left the server on an older 26.4 beta is fixed. It still runs on every NeoForge 26.4 build. These two changes were built as 5.1.3 and 5.1.4 and are published here as 5.1.5.
 
 ## [5.1.4] - 2026-12-11
 
