@@ -40,6 +40,7 @@ import com.kishku7.chunksmith.util.ChunkCoordinate;
 import com.kishku7.chunksmith.util.Formatting;
 import com.kishku7.chunksmith.util.GeneratedChunkScan;
 import com.kishku7.chunksmith.util.AutoPause;
+import com.kishku7.chunksmith.util.ServerThreadProfile;
 import com.kishku7.chunksmith.util.ChunkResidency;
 import com.kishku7.chunksmith.util.DispatchControl;
 import com.kishku7.chunksmith.util.DispatchStats;
@@ -1200,6 +1201,9 @@ public class GenerationTask implements Runnable {
                         && mspt > TickBudget.effectiveTarget() + TickBudget.MSPT_BAND;
                 boolean atHardMinimum = dispatchLimit.get() <= DispatchControl.MIN_WORKING_WIDTH;
                 AutoPause.noteStruggling(gated || tickFarBehind, atHardMinimum, gateNow);
+                // Samples the server thread for as long as the struggle lasts, so the pause message
+                // below can say what the server thread was doing instead of only that it was slow.
+                ServerThreadProfile.noteStruggling(gated || tickFarBehind);
                 if (AutoPause.shouldPause(gateNow, atHardMinimum)) {
                     // Stuttering is worse than stopping: on a server that cannot keep up, the
                     // never-wedge valve lets through about a second of work every grace period and
@@ -1236,6 +1240,22 @@ public class GenerationTask implements Runnable {
                                     : "?",
                             AutoPause.resumeGraceMillis() / 1000L,
                             AutoPause.consecutivePauses() + 1);
+                    // Why the server was slow, as a MEASUREMENT: how the server thread's stack samples
+                    // fell, and a cause only if one category held a clear majority. See
+                    // ServerThreadProfile. Both the log and the console get it: the log is what a
+                    // reporter attaches, and the console is where the operator is looking.
+                    // A diagnostic must never be able to stop the pause it explains.
+                    try {
+                        ServerThreadProfile.Report slowReport = ServerThreadProfile.reportNow();
+                        for (String profileLine : slowReport.lines()) {
+                            LOGGER.warn("Chunksmith: {}", profileLine);
+                        }
+                        for (String profileLine : slowReport.senderLines()) {
+                            chunky.getServer().getConsole().sendMessagePrefixed(profileLine);
+                        }
+                    } catch (RuntimeException e) {
+                        LOGGER.warn("Chunksmith: could not work out why the server was slow: {}", e.toString());
+                    }
                     chunky.getServer().getConsole().sendMessagePrefixed(TranslationKey.TASK_AUTO_PAUSED,
                             selection.world().getName(), AutoPause.strugglingSeconds(gateNow));
                     AutoPause.noteWidthFailed(dispatchLimit.get());

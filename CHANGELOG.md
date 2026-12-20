@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [5.1.6] - 2026-12-19
+
+For the Minecraft 26.4 builds only (Fabric and NeoForge carry the same number). Every other build is unchanged.
+
+- Added: when a run is held up because the server is falling behind, Chunksmith now samples what the server thread is doing for a few seconds and reports it in the
+  console and log when it auto-pauses. It names a cause only when one kind of work (commands, chunk work, Chunksmith, or one named mod) accounts for at least 70%
+  of the samples. Otherwise it says the cause is not identified and shows the counts and the most common code, and it never guesses.
+- Added: `/cs debug lag` samples the server thread for 10 seconds and prints the same report. It also works on a healthy server, where it should report that the server
+  thread is mostly waiting.
+- Not available on Folia (no single server thread). The report was tested on Fabric 26.4.1 and loads and runs on NeoForge 26.4; the report printed at a real auto-pause
+  has not been seen live yet.
+
 ## [5.1.5] - 2026-12-19
 
 For the Minecraft 26.4 builds only (Fabric and NeoForge now carry the same number). Every other build is unchanged.

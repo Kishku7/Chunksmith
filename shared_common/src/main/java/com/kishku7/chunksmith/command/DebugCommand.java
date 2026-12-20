@@ -26,6 +26,7 @@ import com.kishku7.chunksmith.platform.Sender;
 import com.kishku7.chunksmith.util.AutoPause;
 import com.kishku7.chunksmith.util.ChunkResidency;
 import com.kishku7.chunksmith.util.Debug;
+import com.kishku7.chunksmith.util.ServerThreadProfile;
 import com.kishku7.chunksmith.util.TickBudget;
 import com.kishku7.chunksmith.util.TicketLedger;
 import com.kishku7.chunksmith.util.DispatchStats;
@@ -45,6 +46,20 @@ public class DebugCommand implements ChunksmithCommand {
     @Override
     public void execute(Sender sender, CommandArguments arguments) {
         Optional<String> arg = arguments.next();
+        if (arg.isPresent() && "lag".equalsIgnoreCase(arg.get())) {
+            // /cs debug lag: sample the server thread for ten seconds and say what it was doing.
+            // Works on a healthy server too (it should say "waiting"), which is how the report is
+            // checked against a server that is NOT struggling.
+            sender.sendMessagePrefixed("Sampling the server thread for 10 seconds...");
+            Thread worker = new Thread(() -> {
+                for (String line : ServerThreadProfile.sampleFor(10_000L).senderLines()) {
+                    sender.sendMessagePrefixed(line);
+                }
+            }, "Chunksmith-lag-report");
+            worker.setDaemon(true);
+            worker.start();
+            return;
+        }
         if (arg.isPresent()) {
             String value = arg.get().toLowerCase();
             if ("on".equals(value) || "true".equals(value) || "enable".equals(value)) {
@@ -80,6 +95,6 @@ public class DebugCommand implements ChunksmithCommand {
 
     @Override
     public List<String> suggestions(CommandArguments arguments) {
-        return arguments.size() == 1 ? List.of("on", "off") : List.of();
+        return arguments.size() == 1 ? List.of("on", "off", "lag") : List.of();
     }
 }
