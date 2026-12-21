@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Added: when the heap guard releases a hold it now logs one line saying how long the hold lasted, so its cost can be read from the log.
+
 ## [5.1.6] - 2026-12-19
 
 For the Minecraft 26.4 builds only (Fabric and NeoForge carry the same number). Every other build is unchanged.

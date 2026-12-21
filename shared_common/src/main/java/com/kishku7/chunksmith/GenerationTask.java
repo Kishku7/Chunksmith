@@ -1027,6 +1027,12 @@ public class GenerationTask implements Runnable {
                                 : stale + " MB has gone " + (waitedFor / 1000L) + "s without a collection");
             }
         }
+        if (heapStalled && !hold) {
+            // A hold used to end without a word, so nobody could say what it had cost. One line says it.
+            LOGGER.info("Chunksmith: the heap guard released generation after {}s ({}% raw heap now, resumes at or under {}%).",
+                    heldFor / 1000L, String.format("%.0f", HeapPressure.usedPercent()),
+                    Math.max(50L, maxHeapPercent - HeapPressure.RESUME_MARGIN_PERCENT));
+        }
         heapStalled = hold;
     }
 
