@@ -28,24 +28,10 @@ import com.kishku7.chunksmith.ChunksmithProvider;
 import com.kishku7.chunksmith.platform.Config;
 import com.kishku7.chunksmith.platform.World;
 import com.kishku7.chunksmith.platform.util.Location;
-//[[[cog
-// import cog, compat
-// if compat.has_world_clock(mcver):
-//     cog.outl("import net.minecraft.core.Holder;")
-//]]]
-import net.minecraft.core.Holder;
-//[[[end]]]
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
-//[[[cog
-// import cog, compat
-// if compat.has_world_clock(mcver):
-//     cog.outl("import net.minecraft.world.clock.WorldClock;")
-//]]]
-import net.minecraft.world.clock.WorldClock;
-//[[[end]]]
 //[[[cog
 // import cog, compat
 // cog.outl(compat.gamerules_import(mcver))
@@ -587,9 +573,12 @@ public final class WorldEnterPregen {
     }
 
     /**
-     * Stops time advancing, and puts the clock at dawn.
+     * Stops time advancing, so the world keeps the time it had on entry.
      *
-     * <p>Set directly on the gamerule and the clock rather than through the
+     * <p>Never write the clock here. The day count is read from it, so setting it
+     * sends the world back to day 0 on every load that offers a pregen (mod_support #60).
+     *
+     * <p>Set directly on the gamerule rather than through the
      * command interpreter, because that is permission-gated -- and this has to
      * work in a world created without cheats, which is most of them.
      */
@@ -599,19 +588,6 @@ public final class WorldEnterPregen {
         // cog.outl("        " + compat.gamerule_time_set(mcver, "level", "false", "mcServer"))
         //]]]
         level.getGameRules().set(GameRules.ADVANCE_TIME, false, mcServer);
-        //[[[end]]]
-        // 26 moved the day-time API onto a clock manager; before that ServerLevel owned it directly.
-        // Present as setDayTime from 1.20.3 through 1.21.11, and gone at 26.
-        //[[[cog
-        // import cog, compat
-        // if compat.has_world_clock(mcver):
-        //     cog.outl("        Optional<Holder<WorldClock>> clock = level.dimensionType().defaultClock();")
-        //     cog.outl("        clock.ifPresent(worldClock -> mcServer.clockManager().setTotalTicks(worldClock, 0L));")
-        // else:
-        //     cog.outl("        level.setDayTime(0L);")
-        //]]]
-        Optional<Holder<WorldClock>> clock = level.dimensionType().defaultClock();
-        clock.ifPresent(worldClock -> mcServer.clockManager().setTotalTicks(worldClock, 0L));
         //[[[end]]]
     }
 

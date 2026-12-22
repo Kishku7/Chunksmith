@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Fixed: opening a single-player world with world-enter pregen on set the day count back to 0 and the time to dawn, every time the pregen was offered. The clock is no longer changed. Days already lost are not recovered.
 - Added: when the heap guard releases a hold it now logs one line saying how long the hold lasted, so its cost can be read from the log.
 
 ## [5.1.6] - 2026-12-19

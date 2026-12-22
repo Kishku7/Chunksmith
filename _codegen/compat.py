@@ -907,19 +907,6 @@ def chunk_section_biome_getter(mcver):
     return "getBiome" if _parse(mcver)[:2] >= (26, 4) else "getNoiseBiome"
 
 
-def has_world_clock(mcver):
-    """26 replaced the day-time API with a clock manager.
-
-    <= 1.21.11 : ServerLevel.setDayTime(long)
-    >= 26.1    : MinecraftServer.clockManager().setTotalTicks(Holder<WorldClock>, long), with the
-                 clock from level.dimensionType().defaultClock()
-
-    net.minecraft.world.clock.WorldClock does not exist at all below 26, so the import is
-    conditional too. Confirmed absent in every 1.20.x and 1.21.x tree.
-    """
-    return _parse(mcver)[0] >= 26
-
-
 def gamerules_moved(mcver):
     """1.21.11 moved GameRules to its own package AND reshaped the accessors.
 
