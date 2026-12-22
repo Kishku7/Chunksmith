@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Added: `/cs set serverRendererWarning false` (`serverRendererWarning` in `config/chunksmith/config.json`) turns off the startup error about an LOD renderer on a dedicated server, for servers that run one on purpose. It is on by default. Fabric, NeoForge and Forge; the plugin never shows this error.
 - Fixed: opening a single-player world with world-enter pregen on set the day count back to 0 and the time to dawn, every time the pregen was offered. The clock is no longer changed. Days already lost are not recovered.
 - Added: when the heap guard releases a hold it now logs one line saying how long the hold lasted, so its cost can be read from the log.
 

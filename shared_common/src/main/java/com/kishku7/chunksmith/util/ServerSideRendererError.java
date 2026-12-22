@@ -127,6 +127,7 @@ public final class ServerSideRendererError {
             out.add("not. There is no setup in which " + pronoun + " belongs here.");
         }
         out.add("Chunksmith itself is running normally; this is a server misconfiguration.");
+        out.add("Running it on purpose? /cs set serverRendererWarning false stops this message.");
         out.add(RULE);
         return out;
     }

@@ -108,8 +108,6 @@ public class ChunksmithFabric implements ModInitializer {
             // default is resolved off this, and a client sharing its cores with the renderer
             // needs a different curve from a server that has the box to itself (mod_support #33).
             ServerEnvironment.setDedicated(minecraftServer.isDedicatedServer());
-            ServerSideRendererError.lines(minecraftServer.isDedicatedServer(), FabricLoader.getInstance()::isModLoaded)
-                    .forEach(line -> LoggerFactory.getLogger("Chunksmith").error(line));
             Path configDir = FabricLoader.getInstance().getConfigDir();
             Path baseDir = configDir.resolve("chunksmith");
             Path legacyDir = configDir.resolve("chunky");
@@ -128,6 +126,10 @@ public class ChunksmithFabric implements ModInitializer {
             Path configPath = baseDir.resolve("config.json");
             StructureFaultReporter.get().setReportFile(baseDir.resolve("worldgen-faults.txt"));
             this.chunky = new Chunksmith(new FabricServer(this, minecraftServer), new GsonConfig(configPath));
+            if (chunky.getConfig().isServerRendererWarningEnabled()) {
+                ServerSideRendererError.lines(minecraftServer.isDedicatedServer(), FabricLoader.getInstance()::isModLoaded)
+                        .forEach(line -> LoggerFactory.getLogger("Chunksmith").error(line));
+            }
             if (chunky.getConfig().getContinueOnRestart()) {
                 chunky.getCommands().get(CommandLiteral.CONTINUE).execute(chunky.getServer().getConsole(), CommandArguments.empty());
             }

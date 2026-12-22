@@ -561,5 +561,22 @@ public interface Config {
     /** Sets the world-enter pregen dimensions. See {@link #getWorldEnterPregenDimensions()}. */
     void setWorldEnterPregenDimensions(String spec);
 
+    /**
+     * Whether a dedicated server carrying an LOD renderer logs the startup error about it (mod_support #62).
+     * On by default; an operator who runs one on purpose can turn it off.
+     */
+    default boolean isServerRendererWarningEnabled() {
+        return true;
+    }
+
+    /** Sets {@link #isServerRendererWarningEnabled()} and persists it. */
+    default void setServerRendererWarningEnabled(boolean enabled) {
+    }
+
+    /** False where that error is never logged (Bukkit), so the setting is not offered there. */
+    default boolean isServerRendererWarningSupported() {
+        return false;
+    }
+
     void reload();
 }

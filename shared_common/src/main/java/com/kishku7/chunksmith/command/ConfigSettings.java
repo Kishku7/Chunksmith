@@ -100,6 +100,8 @@ public final class ConfigSettings {
                             + " like \"nether,end\""),
             bool("lodBackgroundSend", Config::isLodBackgroundSendEnabled,
                     Config::setLodBackgroundSendEnabled),
+            serverRendererWarning(bool("serverRendererWarning",
+                    Config::isServerRendererWarningEnabled, Config::setServerRendererWarningEnabled)),
             port("lodBackchannelPort", ConfigSetting.Kind.INTEGER,
                     config -> String.valueOf(config.getLodBackchannelPort()),
                     (config, raw) -> {
@@ -351,6 +353,12 @@ public final class ConfigSettings {
     private static ConfigSetting worldEnter(ConfigSetting base) {
         return new ConfigSetting(base.name(), base.kind(),
                 base::read, base::write, Config::isWorldEnterPregenSupported);
+    }
+
+    /** Hides the server-side renderer warning switch where the warning does not exist. */
+    private static ConfigSetting serverRendererWarning(ConfigSetting base) {
+        return new ConfigSetting(base.name(), base.kind(),
+                base::read, base::write, Config::isServerRendererWarningSupported);
     }
 
     private static ConfigSetting settle(ConfigSetting base) {

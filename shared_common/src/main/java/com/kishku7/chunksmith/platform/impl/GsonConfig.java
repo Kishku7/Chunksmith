@@ -837,6 +837,22 @@ public final class GsonConfig implements Config {
     }
 
     @Override
+    public boolean isServerRendererWarningEnabled() {
+        return Optional.ofNullable(configModel.serverRendererWarning).orElse(true);
+    }
+
+    @Override
+    public void setServerRendererWarningEnabled(boolean enabled) {
+        configModel.serverRendererWarning = enabled;
+        saveConfig();
+    }
+
+    @Override
+    public boolean isServerRendererWarningSupported() {
+        return true;
+    }
+
+    @Override
     public void setLodBackchannelPort(int port) {
         // An out-of-range port falls back to deriving one, rather than clamping to the nearest legal
         // port. Clamping would answer "set it to 80" with "it is now 1024", which is a different server
@@ -995,6 +1011,8 @@ public final class GsonConfig implements Config {
         private String lodExcludedDimensions = LodDimensions.NONE;
         // On by default. See Config#isLodBackgroundSendEnabled.
         private Boolean lodBackgroundSend = true;
+        // On by default. See Config#isServerRendererWarningEnabled.
+        private Boolean serverRendererWarning = true;
         // 0 = derive from the game port. See Config#getLodBackchannelPort.
         private Integer lodBackchannelPort = BACKCHANNEL_PORT_DERIVE;
         // 2048 MB by default; 0 = no ceiling. See Config#getLodIndexBudgetMb.

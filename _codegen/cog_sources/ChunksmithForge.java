@@ -175,8 +175,6 @@ public final class ChunksmithForge {
         // default is resolved off this, and a client sharing its cores with the renderer
         // needs a different curve from a server that has the box to itself (mod_support #33).
         ServerEnvironment.setDedicated(server.isDedicatedServer());
-        ServerSideRendererError.lines(server.isDedicatedServer(), id -> ModList.get().isLoaded(id))
-                .forEach(line -> LoggerFactory.getLogger("Chunksmith").error(line));
         final Path configDir = FMLPaths.CONFIGDIR.get();
         Path baseDir = configDir.resolve("chunksmith");
         final Path legacyDir = configDir.resolve("chunky");
@@ -195,6 +193,10 @@ public final class ChunksmithForge {
         final Path configPath = baseDir.resolve("config.json");
             StructureFaultReporter.get().setReportFile(baseDir.resolve("worldgen-faults.txt"));
         this.chunky = new Chunksmith(new NeoForgeServer(this, server), new GsonConfig(configPath));
+        if (chunky.getConfig().isServerRendererWarningEnabled()) {
+            ServerSideRendererError.lines(server.isDedicatedServer(), id -> ModList.get().isLoaded(id))
+                    .forEach(line -> LoggerFactory.getLogger("Chunksmith").error(line));
+        }
         if (chunky.getConfig().getContinueOnRestart()) {
             chunky.getCommands().get(CommandLiteral.CONTINUE).execute(chunky.getServer().getConsole(), CommandArguments.empty());
         }
