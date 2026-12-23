@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [5.1.9] - unreleased
+
+### Fixed
+- Minecraft 26.4 (Fabric and NeoForge): Chunksmith did not recognise chunks already saved to disk, because
+  26.4 renamed the chunk field `Status` to `status`. Re-running a pregen after a restart went through
+  every chunk again instead of skipping it, and a finished run could report `VERIFICATION FAILED` although
+  the chunks were on disk.
+
 ## [5.1.8] - 2026-12-22
 
 For every supported Fabric, Forge and NeoForge build. The plugins are unchanged. Versions that were on 5.1.1 or 5.1.2 also receive the later shared changes listed below.

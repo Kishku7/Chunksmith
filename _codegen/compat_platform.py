@@ -2910,17 +2910,18 @@ public class FabricWorld implements World, ServerLevelHolder {
             if (UPDATE_CHUNK_NBT) {
                 return chunkMapMixin.invokeReadChunk(chunkPos)
                         .thenApply(optionalNbt -> optionalNbt
-                                .filter(chunkNbt -> chunkNbt.contains("Status"))
-                                .flatMap(chunkNbt -> chunkNbt.getString("Status"))
+                                .flatMap(chunkNbt -> chunkNbt.getString("status").or(() -> chunkNbt.getString("Status")))
                                 .map(status -> "minecraft:full".equals(status) || "full".equals(status))
                                 .orElse(false));
             }
-            FieldSelector statusSelector = new FieldSelector(StringTag.TYPE, "Status");
-            CollectFields statusCollector = new CollectFields(statusSelector);
+            // Minecraft 26.4 renamed the saved field "Status" to "status"; chunks written by
+            // older versions keep the old name until they are saved again, so ask for both.
+            CollectFields statusCollector = new CollectFields(
+                    new FieldSelector(StringTag.TYPE, "status"), new FieldSelector(StringTag.TYPE, "Status"));
             return serverChunkCache.chunkScanner().scanChunk(chunkPos, statusCollector)
                     .thenApply(ignored -> {
                         if (statusCollector.getResult() instanceof final CompoundTag chunkNbt) {
-                            String status = chunkNbt.getString("Status").orElse(null);
+                            String status = chunkNbt.getString("status").or(() -> chunkNbt.getString("Status")).orElse(null);
                             return "minecraft:full".equals(status) || "full".equals(status);
                         }
                         return false;
@@ -7234,17 +7235,18 @@ public class NeoForgeWorld implements World, ServerLevelHolder {
             if (UPDATE_CHUNK_NBT) {
                 return chunkMapMixin.invokeReadChunk(chunkPos)
                         .thenApply(optionalNbt -> optionalNbt
-                                .filter(chunkNbt -> chunkNbt.contains("Status"))
-                                .flatMap(chunkNbt -> chunkNbt.getString("Status"))
+                                .flatMap(chunkNbt -> chunkNbt.getString("status").or(() -> chunkNbt.getString("Status")))
                                 .map(status -> "minecraft:full".equals(status) || "full".equals(status))
                                 .orElse(false));
             }
-            FieldSelector statusSelector = new FieldSelector(StringTag.TYPE, "Status");
-            CollectFields statusCollector = new CollectFields(statusSelector);
+            // Minecraft 26.4 renamed the saved field "Status" to "status"; chunks written by
+            // older versions keep the old name until they are saved again, so ask for both.
+            CollectFields statusCollector = new CollectFields(
+                    new FieldSelector(StringTag.TYPE, "status"), new FieldSelector(StringTag.TYPE, "Status"));
             return serverChunkCache.chunkScanner().scanChunk(chunkPos, statusCollector)
                     .thenApply(ignored -> {
                         if (statusCollector.getResult() instanceof final CompoundTag chunkNbt) {
-                            String status = chunkNbt.getString("Status").orElse(null);
+                            String status = chunkNbt.getString("status").or(() -> chunkNbt.getString("Status")).orElse(null);
                             return "minecraft:full".equals(status) || "full".equals(status);
                         }
                         return false;
