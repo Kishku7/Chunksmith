@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [5.1.9] - unreleased
+## [5.1.9] - 2026-12-22
 
 ### Fixed
 - Minecraft 26.4 (Fabric and NeoForge): Chunksmith did not recognise chunks already saved to disk, because
