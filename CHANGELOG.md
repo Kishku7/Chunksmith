@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [5.1.10] - 2026-12-23
+
+### Fixed
+- Distant Horizons and voxy: after leaving a server or world and joining again without restarting the game,
+  Chunksmith reused biomes from the previous connection. Distant Horizons saved them as blank, showed them
+  wrong and filled the log with `Null biome string deserialized`. Areas already saved that way stay blank
+  until they are sent to Distant Horizons again.
+
 ## [5.1.9] - 2026-12-22
 
 ### Fixed

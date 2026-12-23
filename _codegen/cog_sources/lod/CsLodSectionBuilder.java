@@ -72,7 +72,8 @@ import java.util.Map;
 public final class CsLodSectionBuilder {
 
     private static final Map<String, BlockState> BLOCK_CACHE = new HashMap<>();
-    private static final Map<String, Holder<Biome>> BIOME_CACHE = new HashMap<>();
+    // Biome registries are rebuilt for every connection and world; a holder from an old one saves as blank.
+    private static final OwnedCache<String, Holder<Biome>> BIOME_CACHE = new OwnedCache<>();
 
     private CsLodSectionBuilder() {
     }
@@ -166,7 +167,7 @@ public final class CsLodSectionBuilder {
     //]]]
     //[[[end]]]
     public static Holder<Biome> biome(Level level, String value) {
-        return BIOME_CACHE.computeIfAbsent(value, key -> {
+        return BIOME_CACHE.get(level.registryAccess(), value, key -> {
             //[[[cog
             // import cog, compat
             // for line in compat.biome_lookup_body(mcver):
