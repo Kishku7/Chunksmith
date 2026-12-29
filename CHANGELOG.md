@@ -12,6 +12,7 @@ For every Fabric, Forge and NeoForge build that fills Xaero's World Map. The plu
   short of memory. `/csclient set map-background-draw false` turns it off.
   A region rewritten while World Map still holds it in memory can get its new picture only when you open the map; this
   was seen on a first visit to the Nether.
+  Not tested on NeoForge 26.4: no World Map build for it was on hand.
 
 ### Fixed
 - Xaero's World Map: a region World Map had drawn earlier and no longer held in memory kept its old picture after
