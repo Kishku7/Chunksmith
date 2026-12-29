@@ -104,6 +104,12 @@ public final class XaeroTarget {
         return session == null ? null : call(session, "getMapProcessor");
     }
 
+    /** World Map's processor when it can take requests, else null. */
+    static Object readyProcessor() throws ReflectiveOperationException {
+        Object processor = processor();
+        return ready(processor) ? processor : null;
+    }
+
     private static boolean ready(final Object processor) throws ReflectiveOperationException {
         if (processor == null) {
             return false;
@@ -427,6 +433,9 @@ public final class XaeroTarget {
             Object layer = call(call(dimension, "getLayeredMapRegions"), "getLayer",
                     new Class<?>[] {int.class}, layerKey);
             if (region == null) {
+                // World Map draws from an existing picture and would not read the new file behind it.
+                outdatePicture(file, (Integer) call(processor, "getGlobalVersion"));
+                XaeroPrewarm.changed(regionX, regionZ);
                 Object known = call(layer, "getRegionDetection", new Class<?>[] {int.class, int.class}, regionX, regionZ);
                 Object complete = call(layer, "getCompleteRegionDetection", new Class<?>[] {int.class, int.class}, regionX, regionZ);
                 if (known == null && complete == null) {
@@ -458,6 +467,25 @@ public final class XaeroTarget {
             failures.incrementAndGet();
             lastFailure = e.toString();
             noteBroken(e);
+        }
+    }
+
+    /**
+     * Renames the cached picture of a region the way World Map marks one as out of date, so the region file is read
+     * again the next time the region is loaded. Does nothing when there is no picture.
+     */
+    static void outdatePicture(final File regionFile, final int globalVersion) {
+        String name = regionFile.getName();
+        Path picture = regionFile.toPath().resolveSibling("cache_" + globalVersion)
+                .resolve(name.substring(0, name.length() - ".zip".length()) + ".xwmc");
+        if (!Files.isRegularFile(picture)) {
+            return;
+        }
+        try {
+            Files.move(picture, picture.resolveSibling(picture.getFileName() + ".outdated"),
+                    StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            LOGGER.debug("Chunksmith: could not mark {} as outdated: {}", picture, e.toString());
         }
     }
 
@@ -517,11 +545,11 @@ public final class XaeroTarget {
         }
     }
 
-    private static Object call(final Object target, final String name) throws ReflectiveOperationException {
+    static Object call(final Object target, final String name) throws ReflectiveOperationException {
         return call(target, name, new Class<?>[0]);
     }
 
-    private static Object call(final Object target, final String name, final Class<?>[] types, final Object... args)
+    static Object call(final Object target, final String name, final Class<?>[] types, final Object... args)
             throws ReflectiveOperationException {
         try {
             Method method = findMethod(target.getClass(), name, types);

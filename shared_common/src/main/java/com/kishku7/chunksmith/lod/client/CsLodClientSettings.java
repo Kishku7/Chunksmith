@@ -152,7 +152,16 @@ public final class CsLodClientSettings {
                         return true;
                     },
                     "how far from you, in blocks, the Xaero World Map is filled from the server's LOD store"
-                            + " (default " + CsLodClientConfig.DEFAULT_MAP_RADIUS_BLOCKS + ", 256 to 32768; applies from the next join)"));
+                            + " (default " + CsLodClientConfig.DEFAULT_MAP_RADIUS_BLOCKS + ", 256 to 32768; applies from the next join)"),
+            new Setting(CsLodClientConfig.KEY_MAP_BACKGROUND_DRAW,
+                    Kind.BOOLEAN,
+                    () -> Boolean.toString(CsLodClientConfig.mapBackgroundDraw()),
+                    raw -> {
+                        Optional<Boolean> value = Input.tryBoolean(raw);
+                        value.ifPresent(CsLodClientConfig::setMapBackgroundDraw);
+                        return value.isPresent();
+                    },
+                    "draw the Xaero World Map regions in the background, before you open the map (default true)"));
 
     public static List<Setting> all() {
         return ALL;

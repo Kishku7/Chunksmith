@@ -266,6 +266,9 @@ public final class CsLodClientNet {
         if (player == null) {
             return;
         }
+        if (Renderers.hasMap()) {
+            com.kishku7.chunksmith.lod.xaero.XaeroPrewarm.tick(player.getX(), player.getZ());
+        }
         // Are we still in the dimension we think we are? Checked before anything else, and even while a
         // fetch is in flight. A fetch for the dimension the player has just left is what must be stopped.
         if (dimensionTick()) {

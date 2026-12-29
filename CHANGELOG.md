@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-12-29
+
+For every Fabric, Forge and NeoForge build that fills Xaero's World Map. The plugins are unchanged.
+
+### Added
+- Xaero's World Map: the far terrain Chunksmith adds is now drawn in the background, nearest first, so it is already there
+  when you open the map. In a cave layer, including the Nether, the layer you are in is drawn. It pauses while the game is
+  short of memory. `/csclient set map-background-draw false` turns it off.
+  A region rewritten while World Map still holds it in memory can get its new picture only when you open the map; this
+  was seen on a first visit to the Nether.
+
+### Fixed
+- Xaero's World Map: a region World Map had drawn earlier and no longer held in memory kept its old picture after
+  Chunksmith added terrain to it.
+
 ## [5.1.10] - 2026-12-23
 
 ### Fixed

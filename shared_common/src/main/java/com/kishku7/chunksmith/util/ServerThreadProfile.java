@@ -137,6 +137,8 @@ public final class ServerThreadProfile {
     }
 
     /** The server thread's current stack, or null when it cannot be found or read. */
+    // getId() is deprecated from Java 19, but threadId() does not exist on the Java 17 targets.
+    @SuppressWarnings("deprecation")
     private static StackTraceElement[] sampleOnce(ThreadMXBean bean) {
         try {
             Thread thread = findServerThread();

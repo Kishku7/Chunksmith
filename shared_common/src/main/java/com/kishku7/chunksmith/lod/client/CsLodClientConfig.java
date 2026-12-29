@@ -96,6 +96,12 @@ public final class CsLodClientConfig {
      */
     public static final String KEY_MAP_RADIUS = "map-radius-blocks";
 
+    /**
+     * Whether Xaero's World Map is asked to draw the filled regions in the background, so they are already there
+     * when the map is opened. Off, World Map draws each one the first time it is on screen.
+     */
+    public static final String KEY_MAP_BACKGROUND_DRAW = "map-background-draw";
+
     /** The default for {@link #KEY_MAP_RADIUS}. */
     public static final int DEFAULT_MAP_RADIUS_BLOCKS = 2048;
 
@@ -143,12 +149,16 @@ public final class CsLodClientConfig {
             + " dimension per server. 0 (the default) means no ceiling, which is how every version\n"
             + " before 4.0.0 behaved. How much arrives is otherwise entirely the server's choice.\n"
             + " Regions nearest you are kept first, so a ceiling shortens your far horizon rather\n"
-            + " than leaving gaps nearby.";
+            + " than leaving gaps nearby.\n"
+            + "\n"
+            + " " + KEY_MAP_BACKGROUND_DRAW + ": with Xaero's World Map, draw the filled regions before the map\n"
+            + " is opened. Default true.";
 
     private static volatile int syncSeconds = DEFAULT_SYNC_SECONDS;
     private static volatile boolean reinject;
     private static volatile long maxDiskMb;
     private static volatile int mapRadiusBlocks = DEFAULT_MAP_RADIUS_BLOCKS;
+    private static volatile boolean mapBackgroundDraw = true;
     private static volatile boolean loaded;
 
     /**
@@ -184,6 +194,7 @@ public final class CsLodClientConfig {
                 reinject = false;
                 maxDiskMb = 0L;
                 mapRadiusBlocks = DEFAULT_MAP_RADIUS_BLOCKS;
+                mapBackgroundDraw = true;
                 return "could not read " + FILE_NAME + " (" + e + "); using the defaults";
             }
         }
@@ -203,6 +214,10 @@ public final class CsLodClientConfig {
             }
         }
         mapRadiusBlocks = mapRadius;
+
+        // On unless literally "false".
+        mapBackgroundDraw = !"false".equalsIgnoreCase(
+                properties.getProperty(KEY_MAP_BACKGROUND_DRAW, "true").trim());
 
         // Unparseable or negative is "no ceiling", matching the default rather than refusing to start.
         long disk = 0L;
@@ -268,6 +283,16 @@ public final class CsLodClientConfig {
     /** Sets the far-map radius, clamped to 256..32768 blocks, and saves it. Takes effect from the next join. */
     public static synchronized void setMapRadiusBlocks(int blocks) {
         mapRadiusBlocks = Math.max(256, Math.min(32768, blocks));
+        save();
+    }
+
+    /** See {@link #KEY_MAP_BACKGROUND_DRAW}. */
+    public static boolean mapBackgroundDraw() {
+        return mapBackgroundDraw;
+    }
+
+    public static synchronized void setMapBackgroundDraw(boolean value) {
+        mapBackgroundDraw = value;
         save();
     }
 
@@ -345,6 +370,7 @@ public final class CsLodClientConfig {
         out.setProperty(KEY_REINJECT, Boolean.toString(reinject));
         out.setProperty(KEY_MAX_DISK_MB, Long.toString(maxDiskMb));
         out.setProperty(KEY_MAP_RADIUS, Integer.toString(mapRadiusBlocks));
+        out.setProperty(KEY_MAP_BACKGROUND_DRAW, Boolean.toString(mapBackgroundDraw));
         try {
             Files.createDirectories(path.getParent());
             try (OutputStream stream = Files.newOutputStream(path)) {

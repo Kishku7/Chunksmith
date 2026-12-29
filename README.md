@@ -124,7 +124,7 @@ already being sent; a server-side Distant Horizons also fills the console with
 `[SharedApi] No DH level provided ...` warnings. Nothing is gained. If LOD is misbehaving on your
 server, this is the first thing to check.
 
-**Xaero's World Map** is fed too (5.0). The far terrain a server has pre-generated is written into the map as well, including a vanilla Nether, which World Map shows as cave layers. It needs nothing extra beyond World Map itself, so it also works on Forge 1.21.1 and 1.21.11, where no Distant Horizons or Voxy build exists.
+**Xaero's World Map** is fed too (5.0). The far terrain a server has pre-generated is written into the map as well, including a vanilla Nether, which World Map shows as cave layers. From 5.2 it is also drawn in the background, so it is there when you open the map (`map-background-draw`). It needs nothing extra beyond World Map itself, so it also works on Forge 1.21.1 and 1.21.11, where no Distant Horizons or Voxy build exists.
 
 **Supported versions (5.0):** Fabric, Forge and NeoForge on 1.20.1 (no NeoForge cell), 1.21.1 and 1.21.11, Fabric and NeoForge on 26.1.2, 26.2 and 26.3, and the Paper plugin on the 1.20, 1.21 and 26 lines. Every other Minecraft version is deprecated; its 4.9 jars stay published and are not rebuilt.
 
