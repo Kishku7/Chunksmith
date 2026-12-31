@@ -21,6 +21,7 @@
 
 package com.kishku7.chunksmith.mixin;
 
+import com.kishku7.chunksmith.util.ServerThreadBudget;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 //[[[cog
@@ -182,54 +183,59 @@ public abstract class MinecraftServerMixin implements MinecraftServerExtension {
 
     @Inject(method = "tickServer", at = @At("HEAD"))
     private void chunksmith$onTickHead(BooleanSupplier booleanSupplier, CallbackInfo ci) {
-        // The ticket safe point, deliberately here and not in the housekeeping hook below: on a dedicated
-        // server tickServer HEAD fires unconditionally, every tick, on every game version, including the
-        // empty-server tick, which returns before TAIL is reached.
-        //
-        // It is not sufficient on its own (mod_support #17). This comment used to claim HEAD covered
-        // "the pause tick" too, conflating a dedicated server's empty tick with an integrated
-        // server's paused tick. They are not the same: IntegratedServer.tickServer sets
-        // `paused = Minecraft.isPaused() || players.isEmpty()`, and when paused calls tickPaused()
-        // and returns: super.tickServer is never reached, so neither is this injection. From 3.3.0
-        // until that was found, a paused single-player pre-gen queued ticket work that nothing ever
-        // drained and sat at zero chunks, silently. IntegratedServerMixin now drains on the paused
-        // path; see MinecraftServerExtension#chunksmith$drainTicketSafePointNow.
-        // Draining in the housekeeping hook stalled a 26.1.2 pre-gen at zero chunks back when that
-        // hook bound to INVOKE tickConnection()V; 3.4.0 moved it to TAIL (see
-        // compat.housekeeping_inject_at for why that binding never fired), but the drain stays here.
-        //
-        // Ordering: what this drain queues is applied by vanilla's own flush, not ours.
-        // ServerChunkCache.tick() calls runDistanceManagerUpdates() immediately before tickChunks(),
-        // and tickChunks is the walk of the simulation chunk tracker that must not be disturbed. So
-        // every ticket mutation made here is fully propagated before that walk begins, and nothing of
-        // ours is left pending for a re-entrant pump to apply underneath it.
-        this.chunksmith$drainTicketSafePoint();
-        this.chunksmith$keepAwakeWhileGenerating();
-        boolean wgRunning = ChunksmithProvider.isLoaded() && !ChunksmithProvider.get().getGenerationTasks().isEmpty();
-        // Residency is published every tick, running or not. 3.5.0 cleared it the moment a task ended,
-        // which is precisely when the backlog that task left behind most needed watching.
-        this.chunksmith$reportChunkResidency();
-        int players = this.getPlayerCount();
-        // Tell the drain whether it is being given a real budget, so a no-progress verdict can only be
-        // reached when it actually had a chance to make progress.
-        ChunkResidency.noteDrainBudget(players == 0);
-        if (players == 0 && this.chunksmith$lastPlayerCount > 0) {
-            ChunkResidency.reconsiderDrain();
+        boolean timed = ServerThreadBudget.begin();
+        try {
+            // The ticket safe point, deliberately here and not in the housekeeping hook below: on a dedicated
+            // server tickServer HEAD fires unconditionally, every tick, on every game version, including the
+            // empty-server tick, which returns before TAIL is reached.
+            //
+            // It is not sufficient on its own (mod_support #17). This comment used to claim HEAD covered
+            // "the pause tick" too, conflating a dedicated server's empty tick with an integrated
+            // server's paused tick. They are not the same: IntegratedServer.tickServer sets
+            // `paused = Minecraft.isPaused() || players.isEmpty()`, and when paused calls tickPaused()
+            // and returns: super.tickServer is never reached, so neither is this injection. From 3.3.0
+            // until that was found, a paused single-player pre-gen queued ticket work that nothing ever
+            // drained and sat at zero chunks, silently. IntegratedServerMixin now drains on the paused
+            // path; see MinecraftServerExtension#chunksmith$drainTicketSafePointNow.
+            // Draining in the housekeeping hook stalled a 26.1.2 pre-gen at zero chunks back when that
+            // hook bound to INVOKE tickConnection()V; 3.4.0 moved it to TAIL (see
+            // compat.housekeeping_inject_at for why that binding never fired), but the drain stays here.
+            //
+            // Ordering: what this drain queues is applied by vanilla's own flush, not ours.
+            // ServerChunkCache.tick() calls runDistanceManagerUpdates() immediately before tickChunks(),
+            // and tickChunks is the walk of the simulation chunk tracker that must not be disturbed. So
+            // every ticket mutation made here is fully propagated before that walk begins, and nothing of
+            // ours is left pending for a re-entrant pump to apply underneath it.
+            this.chunksmith$drainTicketSafePoint();
+            this.chunksmith$keepAwakeWhileGenerating();
+            boolean wgRunning = ChunksmithProvider.isLoaded() && !ChunksmithProvider.get().getGenerationTasks().isEmpty();
+            // Residency is published every tick, running or not. 3.5.0 cleared it the moment a task ended,
+            // which is precisely when the backlog that task left behind most needed watching.
+            this.chunksmith$reportChunkResidency();
+            int players = this.getPlayerCount();
+            // Tell the drain whether it is being given a real budget, so a no-progress verdict can only be
+            // reached when it actually had a chance to make progress.
+            ChunkResidency.noteDrainBudget(players == 0);
+            if (players == 0 && this.chunksmith$lastPlayerCount > 0) {
+                ChunkResidency.reconsiderDrain();
+            }
+            this.chunksmith$lastPlayerCount = players;
+            // Keep the unload pass armed while a finished run still owes the server a drain. Without this
+            // the backlog is orphaned: nothing arms housekeeping on an idle server, and vanilla's own pass
+            // does nothing once the tick is over budget (which it is, because of the retained chunks).
+            if (ChunkResidency.isDraining() || ChunkResidency.isGenerationHeld()) {
+                this.chunksmith$markChunkSystemHousekeeping();
+            }
+            // Pump the settle windows on the tick, not on chunk arrivals. Held tickets used to come back
+            // only when a new chunk was offered, so holding dispatch stopped the frontier shrinking and the
+            // residency gate suppressed its own recovery.
+            ChunkSettleSupport.tick(this.chunksmith$gameTimeForSettle());
+            this.chunksmith$tickAutoResume(wgRunning);
+            WorldgenOverreachReporter.get().tick(wgRunning);
+            StructureFaultReporter.get().tick(wgRunning);
+        } finally {
+            ServerThreadBudget.end("pregen tick work", timed);
         }
-        this.chunksmith$lastPlayerCount = players;
-        // Keep the unload pass armed while a finished run still owes the server a drain. Without this
-        // the backlog is orphaned: nothing arms housekeeping on an idle server, and vanilla's own pass
-        // does nothing once the tick is over budget (which it is, because of the retained chunks).
-        if (ChunkResidency.isDraining() || ChunkResidency.isGenerationHeld()) {
-            this.chunksmith$markChunkSystemHousekeeping();
-        }
-        // Pump the settle windows on the tick, not on chunk arrivals. Held tickets used to come back
-        // only when a new chunk was offered, so holding dispatch stopped the frontier shrinking and the
-        // residency gate suppressed its own recovery.
-        ChunkSettleSupport.tick(this.chunksmith$gameTimeForSettle());
-        this.chunksmith$tickAutoResume(wgRunning);
-        WorldgenOverreachReporter.get().tick(wgRunning);
-        StructureFaultReporter.get().tick(wgRunning);
     }
 
     //[[[cog
@@ -238,7 +244,12 @@ public abstract class MinecraftServerMixin implements MinecraftServerExtension {
     //]]]
     //[[[end]]]
     private void chunksmith$onHousekeepingHook(BooleanSupplier booleanSupplier, CallbackInfo ci) {
-        this.chunksmith$runChunkSystemHousekeeping(booleanSupplier);
+        boolean timed = ServerThreadBudget.begin();
+        try {
+            this.chunksmith$runChunkSystemHousekeeping(booleanSupplier);
+        } finally {
+            ServerThreadBudget.end("pregen housekeeping", timed);
+        }
     }
 
     @Unique

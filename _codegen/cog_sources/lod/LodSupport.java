@@ -21,6 +21,7 @@
 
 package com.kishku7.chunksmith.lod;
 
+import com.kishku7.chunksmith.util.ServerThreadBudget;
 import com.kishku7.chunksmith.lod.net.CsLodServerNet;
 import com.kishku7.chunksmith.util.WorldEnterLod;
 import com.kishku7.chunksmith.util.WorldEnterFreeze;
@@ -183,23 +184,28 @@ public final class LodSupport {
      * moment the ticket is released. Everything downstream of extraction is asynchronous.
      */
     public static void offer(ServerLevel level, LevelChunk chunk) {
-        if (!lodEnabled(level.getServer()) || excluded(level)) {
-            return;
-        }
-        LodSink sink = sinkFor(level);
-        if (sink == LodSink.NOOP) {
-            return;
-        }
-
-        // voxy wants the live chunk; the CSLOD store wants an extracted record. Each sink ignores
-        // what it does not recognise, so offer both.
-        sink.offer(chunk);
-
-        if (hasStore(sink)) {
-            CsLodChunk record = CsLodExtractor.extract(chunk);
-            if (record != null) {
-                sink.offer(record);
+        boolean timed = ServerThreadBudget.begin();
+        try {
+            if (!lodEnabled(level.getServer()) || excluded(level)) {
+                return;
             }
+            LodSink sink = sinkFor(level);
+            if (sink == LodSink.NOOP) {
+                return;
+            }
+
+            // voxy wants the live chunk; the CSLOD store wants an extracted record. Each sink ignores
+            // what it does not recognise, so offer both.
+            sink.offer(chunk);
+
+            if (hasStore(sink)) {
+                CsLodChunk record = CsLodExtractor.extract(chunk);
+                if (record != null) {
+                    sink.offer(record);
+                }
+            }
+        } finally {
+            ServerThreadBudget.end("LOD extract", timed);
         }
     }
 

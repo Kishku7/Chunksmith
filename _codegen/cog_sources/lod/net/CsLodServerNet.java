@@ -21,6 +21,7 @@
 
 package com.kishku7.chunksmith.lod.net;
 
+import com.kishku7.chunksmith.util.ServerThreadBudget;
 import com.kishku7.chunksmith.ChunksmithProvider;
 import com.kishku7.chunksmith.lod.CsLodStoreGeneration;
 import com.kishku7.chunksmith.lod.net.CsLodControl;
@@ -422,25 +423,30 @@ public final class CsLodServerNet {
      * Handles one inbound protocol message. Always called on the server main thread by {@link CsLodChannel}.
      */
     public static void receive(ServerPlayer player, byte[] data) {
-        if (data.length == 0) {
-            return;
-        }
-        try (DataInputStream in = CsLodMessages.reader(data)) {
-            byte id = in.readByte();
-            switch (id) {
-                case CsLodProtocol.C2S_HELLO -> hello(player, CsLodMessages.decodeClientHello(in));
-                case CsLodProtocol.C2S_REQUEST_INDEX -> dispatch(player, in.readUTF(), false, false);
-                case CsLodProtocol.C2S_REQUEST_SUMMARY -> dispatch(player, in.readUTF(), true, true);
-                case CsLodProtocol.C2S_REQUEST_REGIONS -> inBand(player, in);
-                case CsLodProtocol.C2S_INJECTED -> injected(player, CsLodMessages.decodeInjectionReport(in));
-                case CsLodProtocol.C2S_CANCEL -> {
-                    CsLodInBandSender.cancel(player);
-                    LOGGER.debug("Chunksmith: LOD transfer cancelled by client");
-                }
-                default -> LOGGER.warn("Chunksmith: unknown LOD message id " + id);
+        boolean timed = ServerThreadBudget.begin();
+        try {
+            if (data.length == 0) {
+                return;
             }
-        } catch (IOException e) {
-            LOGGER.warn("Chunksmith: malformed LOD message from " + nameOf(player) + ": " + e);
+            try (DataInputStream in = CsLodMessages.reader(data)) {
+                byte id = in.readByte();
+                switch (id) {
+                    case CsLodProtocol.C2S_HELLO -> hello(player, CsLodMessages.decodeClientHello(in));
+                    case CsLodProtocol.C2S_REQUEST_INDEX -> dispatch(player, in.readUTF(), false, false);
+                    case CsLodProtocol.C2S_REQUEST_SUMMARY -> dispatch(player, in.readUTF(), true, true);
+                    case CsLodProtocol.C2S_REQUEST_REGIONS -> inBand(player, in);
+                    case CsLodProtocol.C2S_INJECTED -> injected(player, CsLodMessages.decodeInjectionReport(in));
+                    case CsLodProtocol.C2S_CANCEL -> {
+                        CsLodInBandSender.cancel(player);
+                        LOGGER.debug("Chunksmith: LOD transfer cancelled by client");
+                    }
+                    default -> LOGGER.warn("Chunksmith: unknown LOD message id " + id);
+                }
+            } catch (IOException e) {
+                LOGGER.warn("Chunksmith: malformed LOD message from " + nameOf(player) + ": " + e);
+            }
+        } finally {
+            ServerThreadBudget.end("LOD request", timed);
         }
     }
 
@@ -611,12 +617,17 @@ public final class CsLodServerNet {
 
     /** Drip-feeds the in-band queues, and watches for the store coming to life. Wired to the server tick. */
     public static void tick(MinecraftServer current) {
-        HorizonGuard.tick(current);
-        for (ServerPlayer player : current.getPlayerList().getPlayers()) {
-            CsLodInBandSender.tick(player);
+        boolean timed = ServerThreadBudget.begin();
+        try {
+            HorizonGuard.tick(current);
+            for (ServerPlayer player : current.getPlayerList().getPlayers()) {
+                CsLodInBandSender.tick(player);
+            }
+            storeWatchTick(current);
+            growthTick(current);
+        } finally {
+            ServerThreadBudget.end("LOD tick", timed);
         }
-        storeWatchTick(current);
-        growthTick(current);
     }
 
     /**
@@ -905,9 +916,14 @@ public final class CsLodServerNet {
                 return;
             }
             current.execute(() -> {
-                ServerPlayer player = current.getPlayerList().getPlayer(request.uuid());
-                if (player != null) {
-                    send(player, message);
+                boolean timed = ServerThreadBudget.begin();
+                try {
+                    ServerPlayer player = current.getPlayerList().getPlayer(request.uuid());
+                    if (player != null) {
+                        send(player, message);
+                    }
+                } finally {
+                    ServerThreadBudget.end("LOD send", timed);
                 }
             });
         } catch (IOException e) {

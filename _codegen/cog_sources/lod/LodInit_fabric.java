@@ -21,6 +21,7 @@
 
 package com.kishku7.chunksmith.lod;
 
+import com.kishku7.chunksmith.util.ServerThreadBudget;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -64,7 +65,10 @@ public final class LodInit implements ModInitializer {
             LodSupport.shutdown();
         });
         // Drip-feed the in-band fallback. A few slices per tick, never a burst.
+        // Time our own share of each tick. The end hook is registered after the LOD tick so that it is counted.
+        ServerTickEvents.START_SERVER_TICK.register(server -> ServerThreadBudget.tickStart());
         ServerTickEvents.END_SERVER_TICK.register(CsLodServerNet::tick);
+        ServerTickEvents.END_SERVER_TICK.register(server -> ServerThreadBudget.tickEnd(server.isDedicatedServer()));
 
         //[[[cog
         // import cog, compat

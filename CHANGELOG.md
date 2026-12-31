@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [5.2.2]
+
+Test build, Fabric 26.4 only.
+
+### Added
+- A tick timer for Chunksmith's own work on the server thread. A log line starting `Chunksmith tick timer:` is written
+  when that work reaches 50 ms in one tick, and when a whole tick cycle on a dedicated server takes 600 ms or more.
+
 ## [5.2.1]
 
 For every Fabric, Forge and NeoForge build that fills Xaero's World Map. The plugins are unchanged.

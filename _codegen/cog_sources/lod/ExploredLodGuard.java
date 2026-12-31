@@ -21,6 +21,7 @@
 
 package com.kishku7.chunksmith.lod;
 
+import com.kishku7.chunksmith.util.ServerThreadBudget;
 import com.kishku7.chunksmith.ChunksmithProvider;
 import com.kishku7.chunksmith.platform.Config;
 import net.minecraft.server.level.ServerLevel;
@@ -72,45 +73,50 @@ public final class ExploredLodGuard {
     }
 
     private static void take(ServerLevel level, LevelChunk full, boolean countHeld) {
-        if (!ChunksmithProvider.isLoaded()) {
-            return;
-        }
+        boolean timed = ServerThreadBudget.begin();
         try {
-            Config config = ChunksmithProvider.get().getConfig();
-            if (!config.isLodFromExploredChunksEnabled()) {
+            if (!ChunksmithProvider.isLoaded()) {
                 return;
             }
-            // Null exactly when LOD generation is off for this server (lodEnabled) -- the same switch a
-            // pregen obeys.
-            CsLodPresenceIndex presence = LodSupport.presenceIndexFor(level.getServer(), LodSupport.dimensionId(level));
-            if (presence == null) {
-                return;
-            }
-            ChunkPos pos = full.getPos();
-            int chunkX = pos.getMinBlockX() >> 4;
-            int chunkZ = pos.getMinBlockZ() >> 4;
-            boolean held = presence.hasLod(chunkX, chunkZ);
-            if (!ExploredLod.shouldTake(true, true, true, true, held)) {
-                if (countHeld) {
-                    ExploredLod.noteHeld();
+            try {
+                Config config = ChunksmithProvider.get().getConfig();
+                if (!config.isLodFromExploredChunksEnabled()) {
+                    return;
                 }
-                return;
+                // Null exactly when LOD generation is off for this server (lodEnabled) -- the same switch a
+                // pregen obeys.
+                CsLodPresenceIndex presence = LodSupport.presenceIndexFor(level.getServer(), LodSupport.dimensionId(level));
+                if (presence == null) {
+                    return;
+                }
+                ChunkPos pos = full.getPos();
+                int chunkX = pos.getMinBlockX() >> 4;
+                int chunkZ = pos.getMinBlockZ() >> 4;
+                boolean held = presence.hasLod(chunkX, chunkZ);
+                if (!ExploredLod.shouldTake(true, true, true, true, held)) {
+                    if (countHeld) {
+                        ExploredLod.noteHeld();
+                    }
+                    return;
+                }
+                LodSupport.offer(level, full);
+                // Mark it now: the store writes asynchronously, and the next save of this chunk must not take it
+                // again while the write is still queued.
+                presence.markLod(chunkX, chunkZ);
+                ExploredLod.noteTaken();
+            } catch (RuntimeException | LinkageError e) {
+                // LinkageError too: this runs inside every chunk save and unload, and a class or method missing on
+                // some loader build must cost the LOD, never the save.
+                ExploredLod.noteFailed();
+                if (!failureLogged) {
+                    failureLogged = true;
+                    // With the trace, once: the first one is the one that says where it broke.
+                    LOGGER.warn("Chunksmith: could not add an explored chunk to the LOD store; the chunk itself saved"
+                            + " normally. Further failures are counted in /cs lod status, not logged.", e);
+                }
             }
-            LodSupport.offer(level, full);
-            // Mark it now: the store writes asynchronously, and the next save of this chunk must not take it
-            // again while the write is still queued.
-            presence.markLod(chunkX, chunkZ);
-            ExploredLod.noteTaken();
-        } catch (RuntimeException | LinkageError e) {
-            // LinkageError too: this runs inside every chunk save and unload, and a class or method missing on
-            // some loader build must cost the LOD, never the save.
-            ExploredLod.noteFailed();
-            if (!failureLogged) {
-                failureLogged = true;
-                // With the trace, once: the first one is the one that says where it broke.
-                LOGGER.warn("Chunksmith: could not add an explored chunk to the LOD store; the chunk itself saved"
-                        + " normally. Further failures are counted in /cs lod status, not logged.", e);
-            }
+        } finally {
+            ServerThreadBudget.end("explored-chunk check", timed);
         }
     }
 }
