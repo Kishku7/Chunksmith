@@ -153,6 +153,16 @@ public final class CsLodClientSettings {
                     },
                     "how far from you, in blocks, the Xaero World Map is filled from the server's LOD store"
                             + " (default " + CsLodClientConfig.DEFAULT_MAP_RADIUS_BLOCKS + ", 256 to 32768; applies from the next join)"),
+            new Setting(CsLodClientConfig.KEY_MAP_FILL,
+                    Kind.BOOLEAN,
+                    () -> Boolean.toString(CsLodClientConfig.mapFill()),
+                    raw -> {
+                        Optional<Boolean> value = Input.tryBoolean(raw);
+                        value.ifPresent(CsLodClientConfig::setMapFill);
+                        return value.isPresent();
+                    },
+                    "fill the Xaero World Map from the server's LOD store; voxy and Distant Horizons are not"
+                            + " affected (default true; applies from the next join)"),
             new Setting(CsLodClientConfig.KEY_MAP_BACKGROUND_DRAW,
                     Kind.BOOLEAN,
                     () -> Boolean.toString(CsLodClientConfig.mapBackgroundDraw()),

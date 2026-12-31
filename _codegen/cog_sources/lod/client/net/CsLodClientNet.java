@@ -266,7 +266,7 @@ public final class CsLodClientNet {
         if (player == null) {
             return;
         }
-        if (Renderers.hasMap()) {
+        if (feedsMap()) {
             com.kishku7.chunksmith.lod.xaero.XaeroPrewarm.tick(player.getX(), player.getZ());
         }
         // Are we still in the dimension we think we are? Checked before anything else, and even while a
@@ -546,6 +546,11 @@ public final class CsLodClientNet {
         sendHello(false);
     }
 
+    /** Whether this session fills World Map: installed, on a server, and map-fill on at join. */
+    public static boolean feedsMap() {
+        return capsMap;
+    }
+
     /**
      * Tells the server what we can render, and how far. The join handshake.
      *
@@ -577,12 +582,14 @@ public final class CsLodClientNet {
         capsDh = dh;
         // A map mod draws from a server's LOD store only on a server: in singleplayer World Map builds its
         // map from the world's own chunk storage and never reads the region files we would write.
-        boolean map = Renderers.hasMap() && client.getCurrentServer() != null;
+        // map-fill is read once per join, so a change mid-session never leaves the injector half switched.
+        String loadedConfig = CsLodClientConfig.load(ClientPlatform.gameDir().resolve("config"));
+        boolean map = Renderers.hasMap() && client.getCurrentServer() != null && CsLodClientConfig.mapFill();
         capsMap = map;
         capsRadius = Renderers.configuredRadiusBlocks();
         // The sync interval, with its floor applied in code (see CsLodClientConfig: "sync-interval-
         // seconds=1" must not become a poll storm against a server trying to run a pregen).
-        LOGGER.info("Chunksmith: {}", CsLodClientConfig.load(ClientPlatform.gameDir().resolve("config")));
+        LOGGER.info("Chunksmith: {}", loadedConfig);
         if (map) {
             capsRadius = Math.max(capsRadius, CsLodClientConfig.mapRadiusBlocks());
         }

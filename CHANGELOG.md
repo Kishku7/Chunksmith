@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [5.2.1]
+
+For every Fabric, Forge and NeoForge build that fills Xaero's World Map. The plugins are unchanged.
+
+### Added
+- Xaero's World Map: `/csclient set map-fill false` stops Chunksmith filling the map. Distant Horizons and voxy are
+  fed as before. Applies from your next join. Map areas already filled stay. After changing it, the next join sends
+  the stored LOD to your renderers once more.
+
 ## [5.2.0] - 2026-12-29
 
 For every Fabric, Forge and NeoForge build that fills Xaero's World Map. The plugins are unchanged.

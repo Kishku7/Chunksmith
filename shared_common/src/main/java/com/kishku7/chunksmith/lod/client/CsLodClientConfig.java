@@ -102,6 +102,12 @@ public final class CsLodClientConfig {
      */
     public static final String KEY_MAP_BACKGROUND_DRAW = "map-background-draw";
 
+    /**
+     * Whether Xaero's World Map is filled from the server's LOD store at all. Off, this client does not count the
+     * map as something to feed; voxy and Distant Horizons are fed as before. Read at join.
+     */
+    public static final String KEY_MAP_FILL = "map-fill";
+
     /** The default for {@link #KEY_MAP_RADIUS}. */
     public static final int DEFAULT_MAP_RADIUS_BLOCKS = 2048;
 
@@ -159,6 +165,7 @@ public final class CsLodClientConfig {
     private static volatile long maxDiskMb;
     private static volatile int mapRadiusBlocks = DEFAULT_MAP_RADIUS_BLOCKS;
     private static volatile boolean mapBackgroundDraw = true;
+    private static volatile boolean mapFill = true;
     private static volatile boolean loaded;
 
     /**
@@ -195,6 +202,7 @@ public final class CsLodClientConfig {
                 maxDiskMb = 0L;
                 mapRadiusBlocks = DEFAULT_MAP_RADIUS_BLOCKS;
                 mapBackgroundDraw = true;
+                mapFill = true;
                 return "could not read " + FILE_NAME + " (" + e + "); using the defaults";
             }
         }
@@ -218,6 +226,8 @@ public final class CsLodClientConfig {
         // On unless literally "false".
         mapBackgroundDraw = !"false".equalsIgnoreCase(
                 properties.getProperty(KEY_MAP_BACKGROUND_DRAW, "true").trim());
+
+        mapFill = !"false".equalsIgnoreCase(properties.getProperty(KEY_MAP_FILL, "true").trim());
 
         // Unparseable or negative is "no ceiling", matching the default rather than refusing to start.
         long disk = 0L;
@@ -296,6 +306,16 @@ public final class CsLodClientConfig {
         save();
     }
 
+    /** See {@link #KEY_MAP_FILL}. */
+    public static boolean mapFill() {
+        return mapFill;
+    }
+
+    public static synchronized void setMapFill(boolean value) {
+        mapFill = value;
+        save();
+    }
+
     public static boolean reinjectOnJoin() {
         return reinject;
     }
@@ -371,6 +391,7 @@ public final class CsLodClientConfig {
         out.setProperty(KEY_MAX_DISK_MB, Long.toString(maxDiskMb));
         out.setProperty(KEY_MAP_RADIUS, Integer.toString(mapRadiusBlocks));
         out.setProperty(KEY_MAP_BACKGROUND_DRAW, Boolean.toString(mapBackgroundDraw));
+        out.setProperty(KEY_MAP_FILL, Boolean.toString(mapFill));
         try {
             Files.createDirectories(path.getParent());
             try (OutputStream stream = Files.newOutputStream(path)) {

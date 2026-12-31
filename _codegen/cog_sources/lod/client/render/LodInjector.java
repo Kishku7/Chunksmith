@@ -27,6 +27,7 @@ import com.kishku7.chunksmith.lod.client.CsLodStore;
 import com.kishku7.chunksmith.lod.client.InjectedIndex;
 import com.kishku7.chunksmith.lod.client.InjectedRegions;
 import com.kishku7.chunksmith.lod.client.Renderers;
+import com.kishku7.chunksmith.lod.client.net.CsLodClientNet;
 import com.kishku7.chunksmith.lod.CsLodCodec;
 import com.kishku7.chunksmith.lod.CsLodChunk;
 import com.kishku7.chunksmith.lod.CsLodRegionStore;
@@ -169,7 +170,7 @@ public final class LodInjector {
         boolean dhInstalled = Renderers.hasDh();
         // Xaero's World Map reads these regions as map files, but only on a server: in singleplayer it builds
         // its map from the world's own chunk storage (see CsLodClientNet.hello).
-        boolean mapInstalled = Renderers.hasMap() && client.getCurrentServer() != null;
+        boolean mapInstalled = CsLodClientNet.feedsMap();
         // Installed is not the same as fed: the Nether is left out of the map for now (see XaeroTarget.supportsDimension).
         boolean mapWanted = mapInstalled && XaeroTarget.supportsDimension(dimension);
         InjectedIndex index = PERSISTED.computeIfAbsent(dimension, dim -> {
@@ -543,7 +544,7 @@ public final class LodInjector {
         while (System.currentTimeMillis() < deadline) {
             if ((Renderers.hasVoxy() && VoxyTarget.available())
                     || (Renderers.hasDh() && DhTarget.available(level))
-                    || (Renderers.hasMap() && XaeroTarget.available())) {
+                    || (CsLodClientNet.feedsMap() && XaeroTarget.available())) {
                 return true;
             }
             try {
