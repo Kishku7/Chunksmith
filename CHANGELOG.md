@@ -2,22 +2,17 @@
 
 ## [Unreleased]
 
-## [5.2.2]
+## [5.2.2] - 2026-12-31
 
-Test build, Fabric 26.4 only.
-
-### Added
-- A tick timer for Chunksmith's own work on the server thread. A log line starting `Chunksmith tick timer:` is written
-  when that work reaches 50 ms in one tick, and when a whole tick cycle on a dedicated server takes 600 ms or more.
-
-## [5.2.1]
-
-For every Fabric, Forge and NeoForge build that fills Xaero's World Map. The plugins are unchanged.
+For every Fabric, Forge and NeoForge build. The plugins are unchanged.
 
 ### Added
 - Xaero's World Map: `/csclient set map-fill false` stops Chunksmith filling the map. Distant Horizons and voxy are
   fed as before. Applies from your next join. Map areas already filled stay. After changing it, the next join sends
   the stored LOD to your renderers once more.
+- Fabric only: a tick timer for Chunksmith's own work on the server thread. A log line starting
+  `Chunksmith tick timer:` is written when that work reaches 50 ms in one tick, and when a whole tick cycle on a
+  dedicated server takes 600 ms or more.
 
 ## [5.2.0] - 2026-12-29
 
